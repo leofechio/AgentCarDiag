@@ -111,3 +111,10 @@ A plataforma foi estruturada em uma arquitetura modular de engenharia diagnósti
   - Operações de escrita em ECU, codificação, limpeza de DTCs e testes ativos permanecem bloqueadas por padrão pelo `SafetyPolicyGuard` até que o operador forneça autorização explícita.
 - **Próximas Tarefas Recomendadas:**
   - Expandir a captura sincronizada automática entre `vlinker_diag.py` e `hantek_live_server.py` em campo para anexar automaticamente bursts `.json` do Hantek 1008C aos marcadores `AUTO_ANOMALY` do Flight Recorder.
+
+---
+
+## 6. Commits de Referência
+
+- **Baseline Inicial:** `f4285f0` — `feat(onboarding): add first-run workshop_setup.py profile and keep Leonardo Fechio credit exclusively in PDF footer without top repetition`
+- **Evolução Integral da Plataforma (Etapas 1 a 10):** `ae8fd03` — `feat(platform): evolve AgentCarDiag into integrated epistemic automotive engineering platform (Etapas 1-10)`
