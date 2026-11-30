@@ -167,9 +167,9 @@ def test_knowledge_base_ten_cases_and_anonymization(client):
         assert vin_masked.endswith("******") and len(vin_masked) == 17, f"Unmasked VIN in case {idx}: {vin_masked}"
 
     raw_json = json.dumps(data["cases"], ensure_ascii=False)
-    # Verify no unmasked 17-character ISO 3779 VIN or real Spanish license plate (0000 XXX) exists in the dataset
+    # Verify no unmasked 17-character ISO 3779 VIN or real Spanish license plate (0000 XXX, excluding RPM) exists in the dataset
     assert re.search(r"\b[A-HJ-NPR-Z0-9]{17}\b", raw_json) is None
-    assert re.search(r"\b\d{4}\s+[B-DF-HJ-NP-TV-Z]{3}\b", raw_json) is None
+    assert re.search(r"\b\d{4}\s+(?!RPM\b)[B-DF-HJ-NP-TV-Z]{3}\b", raw_json) is None
 
 
 def test_knowledge_base_multi_criteria_search_and_graph(client):
