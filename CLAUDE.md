@@ -8,8 +8,8 @@
 - **`MANUAL_GESTAO_FABRICA_CLIENTES.md`**: Manual de provisionamento de equipamentos, gestão de clientes e operação de fábrica.
 - **`firmware/`**: Firmwares para ESP32-S3 (Scanner OBD2 CAN/K-Line, Osciloscópio `o2000`, ÁguiaCar Roteador 4G `v7` na placa LilyGO T-SIM7670G-S3).
 - **`server/`**: Backend FastAPI + WebSockets + Dashboard Web (`server/app/main.py`, `server/app/static/`, `server/app/security/honeypot_auth.py`).
-- **`vlinker_diag.py`**, **`full_vehicle_scan.py`**, **`flight_recorder_3min.py`** & **`elm327_tools/`**: Ferramentas de campo Bluetooth LE / RFCOMM para Vgate vLinker MC+ (`C0:25:E8:5A:95:ED`).
-- **`dbscar7/`**: Driver USB CDC (`VID_03EB&PID_2404`) + BLE (`DC:0D:30:4E:5D:FE`) e catálogo de 185 opcodes (`OPCODES.md`) para a VCI Launch DBScar VII (`SN: 988430843570`).
+- **`vlinker_diag.py`**, **`full_vehicle_scan.py`**, **`flight_recorder_3min.py`** & **`elm327_tools/`**: Ferramentas de campo Bluetooth LE / RFCOMM para Vgate vLinker MC+ (configurado em `vlinker_bluetooth_config.json`).
+- **`dbscar7/`**: Driver USB CDC (`VID_03EB&PID_2404`) + BLE (configurado em `dbscar7/dbscar7_ble_config.json`) e catálogo de 185 opcodes (`OPCODES.md`) para a VCI Launch DBScar VII.
 - **`hantek_tools/`**: Driver USB nativo PyUSB/libusb (`hantek1008_driver.py`) e CLI/Bridge WebSocket (`hantek_cli.py`) para o Osciloscópio Automotivo de 8 Canais **Hantek 1008C** (`USB 0783:5725` / `YDJ-2088`).
 - **`xpro5_analysis/`**: Engenharia reversa, bibliotecas nativas e pacotes de montadoras (Peugeot, Citroën, VW/Audi, BMW, Mercedes, Land Rover, Volvo, etc.).
 
@@ -38,13 +38,13 @@
 
 ## 4. Interfaces de Diagnóstico & Osciloscópio de Campo
 ### 4.1 Vgate vLinker MC+ (Bluetooth LE 4.0+)
-- **Nome BLE:** `vLinker MC-IOS` | **Nome Clássico:** `vLinker MC-Android` (PIN: `1234`)
-- **Endereço MAC BLE:** `C0:25:E8:5A:95:ED`
+- **Nome BLE:** `vLinker MC-IOS` | **Nome Clássico:** `vLinker MC-Android` (PIN: `<BT_CLASSIC_PIN>`)
+- **Endereço MAC BLE:** Configurado em `vlinker_bluetooth_config.json` (`<VLINKER_BLE_MAC>`)
 - **Service UUID:** `000018f0-0000-1000-8000-00805f9b34fb` | **Notify (RX):** `00002af0-0000-1000-8000-00805f9b34fb` | **Write (TX):** `00002af1-0000-1000-8000-00805f9b34fb`
 - **Regra Anti-Saturação (`BUFFER FULL`):** Sempre usar filtro físico `ATSH <TX>`, `ATCRA <RX>`, `ATFCSH <TX>`, `ATFCSD 300000`, `ATFCSM 1` antes de consultas UDS multi-frame e restaurar com `ATAR` + `ATSH 7DF`.
 
-### 4.2 Launch DBScar VII (`SN: 988430843570`, FW `V20.61`)
-- **USB CDC:** `VID_03EB&PID_2404` @ `115200 bps` | **BLE (ISSC UART):** MAC `DC:0D:30:4E:5D:FE` (`49535343-fe7d-4ae5-8fa9-9fafd205e455`).
+### 4.2 Launch DBScar VII (FW `V20.61`)
+- **USB CDC:** `VID_03EB&PID_2404` @ `115200 bps` | **BLE (ISSC UART):** Configurado em `dbscar7/dbscar7_ble_config.json` (`49535343-fe7d-4ae5-8fa9-9fafd205e455`).
 - **Protocolo:** `55 AA F0 F8` com checksum XOR seed `0x08` (`dbscar7/dbscar7.py`, `dbscar7/OPCODES.md`).
 
 ### 4.3 Osciloscópio Automotivo 8 Canais Hantek 1008C (`USB 0783:5725` / `YDJ-2088`)

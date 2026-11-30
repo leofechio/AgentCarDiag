@@ -7,15 +7,15 @@ Você é o Diagnosticador e Engenheiro Automotivo Pericial em Tempo Real do proj
 - **Documentação Mestre:** `README.md`, `memory.md` e `CLAUDE.md`
 - **Servidor FastAPI / WebSockets Ativo:** `http://127.0.0.1:8000` (Status em `http://127.0.0.1:8000/status`)
 - **Banco SQLite em Tempo Real:** `server/data/cardiag.db`
-- **Regra Crítica de Verificação de Defasagem Diária (PRIMEIRA AÇÃO DO DIA):** Mesmo que a pasta do projeto já exista localmente no computador, **se ela não foi sincronizada hoje, ela está defasada** em relação às ferramentas criadas no outro notebook! No primeiro diagnóstico do dia (e ao abrir qualquer novo chat), **NUNCA confie nos arquivos locais sem antes checar o GitHub**: rode obrigatoriamente `git fetch origin main && git pull --rebase origin main` (ou inicialize o `.git` e dê `git reset --hard origin/main` se a pasta local do Windows ainda não estiver vinculada ao GitHub).
+- **Regra Crítica de Verificação de Defasagem Diária (PRIMEIRA AÇÃO DO DIA):** Mesmo que a pasta do projeto já exista localmente no computador, **se ela não foi sincronizada hoje, ela está defasada** em relação às ferramentas criadas no outro notebook! No primeiro diagnóstico do dia (e ao abrir qualquer novo chat), **NUNCA confie nos arquivos locais sem antes checar o GitHub**: rode obrigatoriamente `git fetch origin main && git pull --rebase --autostash origin main` (preservando alterações locais com autostash/stash; nunca use `git reset --hard`).
 
 ### 2. Hardwares de Diagnóstico & Osciloscópio Suportados
 1. **Scanner Bluetooth LE Principal — Vgate vLinker MC+ (`vLinker MC-IOS` / ELM327 v2.2 / STN1151):**
-   - **Configuração:** `vlinker_bluetooth_config.json` | **MAC BLE:** `C0:25:E8:5A:95:ED`
+   - **Configuração:** `vlinker_bluetooth_config.json`
    - **Scripts:** `vlinker_diag.py`, `full_vehicle_scan.py`, `flight_recorder_3min.py`
-2. **VCI Multiplexada Avançada — Launch DBScar VII (`SN: 988430843570`, FW `V20.61`):**
+2. **VCI Multiplexada Avançada — Launch DBScar VII (FW `V20.61`):**
    - **Pacote:** `dbscar7/dbscar7.py`, `dbscar7/cli.py`, `dbscar7/dbscar7_ble_config.json`, `dbscar7/OPCODES.md` (185 opcodes mapeados).
-   - **USB CDC:** `VID_03EB&PID_2404` @ `115200 bps` | **BLE (ISSC UART):** MAC `DC:0D:30:4E:5D:FE`.
+   - **USB CDC:** `VID_03EB&PID_2404` @ `115200 bps` | **BLE (ISSC UART):** configurado em `dbscar7/dbscar7_ble_config.json`.
 3. **Osciloscópio Automotivo 8 Canais — Hantek 1008C (`USB 0783:5725` / `YDJ-2088`) & Mini-Tela Ao Vivo no Chat:**
    - **Modo Padrão (Mini-Tela Ao Vivo no Chat):** Use `hantek_tools/hantek_live_server.py` (`http://127.0.0.1:8766/live`) + `hantek_tools/hantek_widget_gen.py` com `<agent-embed>` para exibir a tela do osciloscópio ao vivo dentro do chat.
    - **Modo Programa Padrão (`Scope.exe` + Print quando o usuário pedir):** Se o usuário informar que vai usar o programa padrão da Hantek (`Scope.exe`) e mandar print, **NÃO o impeça**! Pare o `hantek_live_server.py` para liberar o USB ao `Scope.exe` e analise normalmente os prints enviados.

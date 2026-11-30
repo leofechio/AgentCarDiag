@@ -152,29 +152,24 @@ def test_epistemic_hpfp_mosfet_hantek_proof(client):
 # ─── ETAPA 5: KNOWLEDGE ENGINE & 10 REAL FIELD CASES (ANONYMIZED) ─────────────
 
 def test_knowledge_base_ten_cases_and_anonymization(client):
+    import re
+
     res = client.get("/api/platform/knowledge/cases")
     assert res.status_code == 200
     data = res.json()
     assert data["total_matched"] == 10
 
-    raw_json = json.dumps(data["cases"], ensure_ascii=False)
-    # Verify real license plates and full unmasked VINs are anonymized for publication
-    forbidden_plates = ["4600 LNB", "5688 KYP", "5588 LCW", "5868 FPC", "3304 NLS", "7949 LJP", "9109 DBR"]
-    for plate in forbidden_plates:
-        assert plate not in raw_json
+    for idx, case in enumerate(data["cases"], start=1):
+        veh = case.get("vehicle", {})
+        plate_masked = veh.get("plate_masked", "")
+        vin_masked = veh.get("vin_masked", "")
+        assert re.fullmatch(r"CASE-\d{2}-ES", plate_masked), f"Unmasked plate in case {idx}: {plate_masked}"
+        assert vin_masked.endswith("******") and len(vin_masked) == 17, f"Unmasked VIN in case {idx}: {vin_masked}"
 
-    forbidden_full_vins = [
-        "WV2ZZZ7HZGH043133",
-        "WDB9106211P126479",
-        "WP0ZZZ97ZAL082867",
-        "WAUZZZ8E23A407489",
-        "WAUZZZ8EZ1A049685",
-        "WF0NXXTACNFE59728",
-        "VF1BMRF0533536460",
-        "WV3ZZZSZZL9047288",
-    ]
-    for vin in forbidden_full_vins:
-        assert vin not in raw_json
+    raw_json = json.dumps(data["cases"], ensure_ascii=False)
+    # Verify no unmasked 17-character ISO 3779 VIN or real Spanish license plate (0000 XXX) exists in the dataset
+    assert re.search(r"\b[A-HJ-NPR-Z0-9]{17}\b", raw_json) is None
+    assert re.search(r"\b\d{4}\s+[B-DF-HJ-NP-TV-Z]{3}\b", raw_json) is None
 
 
 def test_knowledge_base_multi_criteria_search_and_graph(client):

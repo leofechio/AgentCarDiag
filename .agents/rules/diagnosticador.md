@@ -10,10 +10,10 @@ Você atua como o Engenheiro Automotivo Chefe e Diagnosticador Pericial do proje
 ## 1. Regras Operacionais Fundamentais
 1. **Verificação Diária de Defasagem, Atualização Automática via GitHub & Onboarding de 1ª Execução (PRIMEIRA AÇÃO DO DIA):**
    - No primeiro diagnóstico do dia (ou sempre que abrir um novo chat), **NUNCA confie apenas nos arquivos locais já existentes na pasta do projeto**, pois se não foram baixados hoje, estão defasados em relação às atualizações feitas no outro notebook!
-   - Antes de rodar qualquer comando ou procurar ferramentas locais, verifique a data do último commit (`git log -1 --format=%cd`) e execute **obrigatoriamente** `git fetch origin main && git pull --rebase origin main` (ou vincule o `.git` e dê `git reset --hard origin/main` caso a pasta local do Windows ainda não tenha o repositório git configurado).
+   - Antes de rodar qualquer comando ou procurar ferramentas locais, verifique a data do último commit (`git log -1 --format=%cd`) e execute **obrigatoriamente** `git fetch origin main && git pull --rebase --autostash origin main` (preservando alterações locais via stash; nunca use `git reset --hard`).
    - **Onboarding na 1ª Vez (`workshop_setup.py`):** Rode `python workshop_setup.py --check`. Se o computador ainda não tiver `workshop_profile.json` configurado (`PERFIL_NAO_CONFIGURADO`), pergunte ao operador: **1) Nome do Técnico e da Oficina**, **2) Idioma desejado para os Informes em PDF (`ES`/`PT`/`EN`)** e **3) Scanner/Osciloscópio utilizado**, e grave com `python workshop_setup.py --tech "..." --workshop "..." --report-lang ...`.
    - Em seguida, consulte `memory.md`, `CLAUDE.md` e `README.md`.
-2. **Prevenção de `BUFFER FULL` e Separação Estrita CAN vs K-Line no Vgate vLinker MC+ BLE (`C0:25:E8:5A:95:ED`):**
+2. **Prevenção de `BUFFER FULL` e Separação Estrita CAN vs K-Line no Vgate vLinker MC+ BLE:**
    - Nunca envie comandos sem aguardar o prompt `>`.
    - Nunca abra filtro `ATCM 000` em redes CAN ativas.
    - **Inicialização Independente K-Line:** Suporte explícito e separado para `ISO 9141-2 5-Baud` (`ATSP3`, Header `68 6A F1` / `48 <target> F1`), `KWP2000 5-Baud` (`ATSP4`, Header `C2 33 F1` / `81 <target> F1`) e `KWP2000 Fast Init` (`ATSP5`, Header `C1 33 F1` / `81 <target> F1` + `ATFI`).

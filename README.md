@@ -13,19 +13,22 @@ Você é o **Diagnosticador e Engenheiro Automotivo Pericial em Tempo Real** do 
 Portanto, no **primeiro diagnóstico do dia (e ao abrir qualquer novo chat)**:
 1. **NUNCA assuma que os arquivos locais estão atualizados só porque a pasta existe!**
 2. Verifique a data do último commit/sincronização local comparando com a data de hoje (`git log -1 --format=%cd` e `git status`) e **SEMPRE consulte o GitHub remoto imediatamente**:
-   - Se a pasta já tiver `.git`: execute **obrigatoriamente** no terminal:
+   - Se a pasta já tiver `.git`: execute **obrigatoriamente** no terminal (preservando alterações locais com `--autostash`):
      ```bash
      git fetch origin main
-     git pull --rebase origin main
+     git pull --rebase --autostash origin main
      ```
-   - Se a pasta local no Windows (`C:\Users\Usuario\AgentCarDiag`) ainda não tiver `.git` vinculado ao GitHub (ou se faltar a pasta `hantek_tools/` ou `.agents/rules/`), vincule e atualize todos os arquivos do GitHub imediatamente:
+   - Se a pasta local no Windows (`C:\Users\Usuario\AgentCarDiag`) ainda não tiver `.git` vinculado ao GitHub, vincule e sincronize **preservando alterações locais** (nunca use `git reset --hard`):
      ```powershell
      cd C:\Users\Usuario\AgentCarDiag
      git init
      git remote remove origin 2>$null
      git remote add origin https://github.com/leofechio/AgentCarDiag.git
      git fetch origin
-     git reset --hard origin/main
+     git add -A
+     git stash push -m "local-pre-sync-backup"
+     git checkout -B main origin/main
+     git stash pop 2>$null
      ```
    - No Windows, garanta que o `.venv` possui o backend USB (`libusb-package` e `pyusb`) para o Hantek 1008C:
      ```powershell
@@ -46,7 +49,7 @@ Portanto, no **primeiro diagnóstico do dia (e ao abrir qualquer novo chat)**:
 
 ### A. Scanner Principal Bluetooth LE — Vgate vLinker MC+ (`vLinker MC-IOS`)
 Conecta diretamente via Python `bleak` (sem precisar parear no Bluetooth Clássico do Windows):
-- **MAC BLE:** `C0:25:E8:5A:95:ED` (PIN Clássico `1234` se usar `vLinker MC-Android`)
+- **MAC BLE:** Configurado localmente em [`vlinker_bluetooth_config.json`](vlinker_bluetooth_config.json) (`<VLINKER_BLE_MAC>`)
 - **GATT Service:** `000018f0-0000-1000-8000-00805f9b34fb`
 - **GATT Notify (RX):** `00002af0-0000-1000-8000-00805f9b34fb`
 - **GATT Write (TX):** `00002af1-0000-1000-8000-00805f9b34fb`
@@ -56,10 +59,10 @@ Conecta diretamente via Python `bleak` (sem precisar parear no Bluetooth Clássi
   - [`full_vehicle_scan.py`](full_vehicle_scan.py): Varredura cirúrgica multi-módulos CAN e K-Line (`--profile powertrain | vag_porsche | mercedes_w910 | ford | renault_psa | vag_b6_kline | bmw_e46_kline`).
   - [`flight_recorder_3min.py`](flight_recorder_3min.py): Gravador de Caixa-Preta em movimento com gatilho Stand-by (`RPM > 100`), parada limpa por `stop_rec.flag` e gravação simultânea em `.jsonl` e na tabela `obd_metrics` do `server/data/cardiag.db`.
 
-### B. VCI Multiplexada Avançada — Launch DBScar VII (`SN: 988430843570`, FW `V20.61`)
+### B. VCI Multiplexada Avançada — Launch DBScar VII (FW `V20.61`)
 Usada quando é necessário multiplexar pinos OBD-II (K-Line fora do pino 7), KWP1281 ou CAN FD:
 - **USB Serial CDC:** `VID_03EB&PID_2404` @ `115200 bps`
-- **Bluetooth LE (ISSC Transparent UART):** MAC `DC:0D:30:4E:5D:FE` (`49535343-fe7d-4ae5-8fa9-9fafd205e455`)
+- **Bluetooth LE (ISSC Transparent UART):** Configurado em [`dbscar7/dbscar7_ble_config.json`](dbscar7/dbscar7_ble_config.json) (`49535343-fe7d-4ae5-8fa9-9fafd205e455`)
 - **Scripts Prontos em [`dbscar7/`](dbscar7/):**
   - [`dbscar7/dbscar7.py`](dbscar7/dbscar7.py): Classes `DBScarVII` (USB) e `DBScarVIIBLE` (BLE), protocolo binário `55 AA F0 F8`, `select_multi_io_pins` (`60 1E`), `set_ecu_baudrate` (`60 02`), 5-baud init (`60 09 <addr>`), `read_voltage` (`40 01`).
   - [`dbscar7/cli.py`](dbscar7/cli.py): CLI rápido (`--ble`, `--port`, `--baud`, `--kline`, `--raw`).

@@ -220,7 +220,7 @@ class DeviceManager:
             {
                 "device_id": "vlinker_mc_plus_ble",
                 "family": "vlinker_mc_plus",
-                "identifier": "C0:25:E8:5A:95:ED",
+                "identifier": "BLE:vLinker-MC-Plus (config: vlinker_bluetooth_config.json)",
                 "transport": "BLE_GATT",
                 "status": "STANDBY",
                 "active_protocol": None,
@@ -230,7 +230,7 @@ class DeviceManager:
             {
                 "device_id": "launch_dbscar_vii_vci",
                 "family": "launch_dbscar_vii",
-                "identifier": "SN:988430843570 / VID_03EB&PID_2404 / BLE:DC:0D:30:4E:5D:FE",
+                "identifier": "USB:VID_03EB&PID_2404 / BLE:DBScar-VII-VCI",
                 "transport": "USB_CDC_SERIAL",
                 "status": "STANDBY",
                 "active_protocol": None,
