@@ -29,6 +29,8 @@ from app.routers.diagnosis import router as diagnosis_router
 from app.routers.flasher import router as flasher_router
 from app.routers.xpro_diag import router as xpro_diag_router
 from app.routers.auth import router as auth_router
+from app.routers.platform import router as platform_router
+from app.core import evidence_engine, flight_recorder
 
 # ─── Configuração de Logging ──────────────────────────────────────────────────
 
@@ -46,6 +48,8 @@ logger = logging.getLogger("cardiag.main")
 async def lifespan(app: FastAPI):
     # Inicializa banco de dados SQLite na inicialização
     await db.init_db()
+    await evidence_engine.ensure_schema()
+    await flight_recorder.ensure_schema()
     # Inicializa banco de dados SQLite isolado do HomeSIM (/app/data/homesim.db)
     await init_homesim_db()
 
@@ -59,6 +63,7 @@ async def lifespan(app: FastAPI):
     logger.info("║  /ws/telemetry     → Telemetry Stream        ║")
     logger.info("║  /api/sessions     → Session management      ║")
     logger.info("║  /api/reports      → Diagnostic Reports      ║")
+    logger.info("║  /api/platform     → Engineering Platform v2 ║")
     logger.info("║  /                 → Web UI                  ║")
     logger.info("║  /status           → System status (JSON)    ║")
     logger.info("╚══════════════════════════════════════════════╝")
@@ -122,6 +127,9 @@ app.include_router(xpro_diag_router)
 
 # 14. Autenticação Multi-Box Honeypot Defense
 app.include_router(auth_router)
+
+# 15. Plataforma Integrada de Engenharia Diagnóstica (Epistemic Engine, Knowledge, Flight Recorder, Safety Guard)
+app.include_router(platform_router)
 
 # ─── Arquivos Estáticos ───────────────────────────────────────────────────────
 

@@ -184,6 +184,12 @@
         X-PRO5 Test
         <span class="tab-badge" id="xpro-badge" style="background: #ef4444; color: #fff; font-weight: bold;">LAUNCH</span>
       </button>
+
+      <button class="tab-btn" id="tab-platform" role="tab" aria-selected="false" aria-controls="panel-platform" onclick="switchTab('platform')" style="background: linear-gradient(135deg, rgba(16,185,129,0.22), rgba(56,189,248,0.18)); border-color: #10b981; font-weight: bold;">
+        <span class="tab-icon" aria-hidden="true">🧠</span>
+        Engenharia &amp; Casos Reais
+        <span class="tab-badge" id="platform-health-badge" style="background: #10b981; color: #000; font-weight: bold;">EPISTEMIC</span>
+      </button>
     </nav>
 
     <!-- ─── TAB CONTENT ─────────────────────────────────────────────────── -->
@@ -1734,6 +1740,106 @@
         </div>
       </section>
 
+      <!-- ─── ENGENHARIA DIAGNÓSTICA, MOTOR EPISTÊMICO & CASOS REAIS (ETAPA 9) ─── -->
+      <section class="tab-panel" id="panel-platform" role="tabpanel" aria-labelledby="tab-platform">
+        <div style="padding:16px; display:flex; flex-direction:column; gap:16px;">
+
+          <!-- 1. Health Monitor & Telemetria / Spool Status -->
+          <div style="background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; padding:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <h3 style="margin:0; font-size:15px; color:#f8fafc;">🛡️ Monitor de Confiabilidade, Armazenamento Durável &amp; Isolamento de Hardware</h3>
+              <button class="btn btn-sm" onclick="refreshPlatformHealth()" style="background:#1e293b; color:#38bdf8; border:1px solid #334155; padding:4px 10px; border-radius:6px; font-size:12px; cursor:pointer;">↻ Atualizar Estado</button>
+            </div>
+            <div id="platform-health-summary">Carregando telemetria de saúde da plataforma…</div>
+
+            <!-- Verificador Físico de Capacidade de Equipamento & Topologia de Pinos -->
+            <div style="margin-top:12px; padding-top:12px; border-top:1px solid #1e293b;">
+              <div style="font-size:12px; font-weight:700; color:#cbd5e1; margin-bottom:8px;">🔌 Verificador de Capacidade Física de Equipamento &amp; Topologia de Pinos OBD-II (Etapa 6)</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="hw-cap-family" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 10px; border-radius:6px; font-size:12px;">
+                  <option value="vlinker_mc_plus">Vgate vLinker MC+ (BLE / Pino 7 Nativo)</option>
+                  <option value="launch_dbscar_vii">Launch DBScar VII (VCI Multiplexada 60 1E)</option>
+                  <option value="esp32s3_scanner">ESP32-S3 Scanner (CD4051 MUX)</option>
+                  <option value="hantek_1008c">Hantek 1008C (Osciloscópio 8 Canais)</option>
+                </select>
+                <select id="hw-cap-proto" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 10px; border-radius:6px; font-size:12px;">
+                  <option value="ISO_14230_4_KWP_FAST">K-Line KWP2000 Fast Init (ISO 14230-4)</option>
+                  <option value="ISO_9141_2_5BAUD">K-Line ISO 9141-2 (5-Baud Init)</option>
+                  <option value="DS2_KLINE_PIN8_MUX">BMW DS2 / K-Bus Carroceria</option>
+                  <option value="ISO_15765_4_CAN_11B_500K">CAN Bus 11-bit 500 kbps (ISO 15765-4)</option>
+                </select>
+                <select id="hw-cap-pin" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 10px; border-radius:6px; font-size:12px;">
+                  <option value="7">Pino 7 (K-Line Padrão Motor/Câmbio)</option>
+                  <option value="8">Pino 8 (K-Line Multiplexada BMW/Mercedes)</option>
+                  <option value="1">Pino 1 (K-Line ABS Fiat/Alfa ou SW-CAN)</option>
+                  <option value="3">Pino 3 (K-Line Airbag Fiat ou MS-CAN)</option>
+                  <option value="12">Pino 12 (K-Line Chassi/Direção)</option>
+                  <option value="13">Pino 13 (K-Line Airbag Mercedes)</option>
+                  <option value="6">Pino 6/14 (CAN High / CAN Low)</option>
+                </select>
+                <button class="btn btn-sm" onclick="verifyHardwarePinCapabilityUI()" style="background:#3b82f6; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer;">Verificar Compatibilidade Física</button>
+              </div>
+              <div id="hw-cap-result" style="margin-top:8px;"></div>
+            </div>
+          </div>
+
+          <!-- 2. Bancada Epistêmica (Observações -> Evidências -> Hipóteses -> Testes -> Confirmações -> Conclusões) -->
+          <div style="background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; padding:14px;">
+            <h3 style="margin:0 0 8px 0; font-size:15px; color:#f8fafc;">🔬 Bancada de Inteligência Automotiva Epistêmica &amp; Orquestrador Híbrido (Etapas 4 &amp; 8)</h3>
+            <p style="margin:0 0 10px 0; font-size:12px; color:#94a3b8;">
+              Diferencia formalmente <strong>Observações</strong>, <strong>Evidências</strong>, <strong>Hipóteses</strong>, <strong>Testes Discriminatórios</strong>, <strong>Confirmações</strong> e <strong>Conclusões</strong> com bloqueio anti-alucinação.
+            </p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px;">
+              <div>
+                <label style="font-size:11px; color:#94a3b8;">Veículo / Perfil</label>
+                <input id="ep-input-vehicle" type="text" value="Porsche Panamera 970 V8 DFI" style="width:100%; background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              </div>
+              <div>
+                <label style="font-size:11px; color:#94a3b8;">DTCs Detectados (separados por vírgula)</label>
+                <input id="ep-input-dtcs" type="text" value="P0016, C12080, C12097" style="width:100%; background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px; font-family:monospace;">
+              </div>
+              <div>
+                <label style="font-size:11px; color:#94a3b8;">Sintomas Observados</label>
+                <input id="ep-input-symptoms" type="text" value="MIL ON; Falha PSM; Perturbação Tração Total PTM na partida a frio" style="width:100%; background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              </div>
+              <div>
+                <label style="font-size:11px; color:#94a3b8;">Telemetria / Parâmetros JSON (PIDs/DIDs/Scope)</label>
+                <input id="ep-input-can-json" type="text" value='{"ect_freeze_c": 20, "rpm_freeze": 1343}' style="width:100%; background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px; font-family:monospace;">
+              </div>
+            </div>
+            <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+              <select id="ep-input-device" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 10px; border-radius:6px; font-size:12px;">
+                <option value="vlinker_mc_plus">Equipamento Ativo: Vgate vLinker MC+</option>
+                <option value="launch_dbscar_vii">Equipamento Ativo: Launch DBScar VII</option>
+                <option value="hantek_1008c">Equipamento Ativo: Hantek 1008C</option>
+              </select>
+              <button class="btn btn-sm" onclick="runEpistemicWorkbenchAnalysis()" style="background:#10b981; color:#000; font-weight:700; border:none; padding:7px 16px; border-radius:6px; font-size:12px; cursor:pointer;">
+                ⚡ Executar Raciocínio Epistêmico &amp; Propor Testes Discriminatórios
+              </button>
+            </div>
+            <div id="ep-workbench-output"></div>
+          </div>
+
+          <!-- 3. Base de Conhecimento Estruturada (10 Casos Reais de Campo Anonimizados) -->
+          <div style="background:var(--bg-panel); border:1px solid var(--border); border-radius:10px; padding:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+              <h3 style="margin:0; font-size:15px; color:#f8fafc;">📚 Base de Conhecimento Estruturada — 10 Casos Reais Periciados em Campo (Etapa 5)</h3>
+              <span id="kb-cases-count" style="font-size:12px; color:#38bdf8; font-weight:700;">10 casos carregados</span>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:12px;">
+              <input id="kb-filter-vehicle" type="text" placeholder="Veículo (ex: Multivan, Sprinter, Audi)" oninput="searchKnowledgeCases()" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              <input id="kb-filter-module" type="text" placeholder="Módulo (ex: DCM6.2V, ORC177, MED17, DSG)" oninput="searchKnowledgeCases()" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              <input id="kb-filter-dtc" type="text" placeholder="DTC (ex: P0016, B1C1E, P0171, P0251, P00AF)" oninput="searchKnowledgeCases()" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              <input id="kb-filter-protocol" type="text" placeholder="Protocolo (ex: UDS, KWP, ISO_9141, DBSCAR)" oninput="searchKnowledgeCases()" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              <input id="kb-filter-symptom" type="text" placeholder="Sintoma (ex: patinando, partida a frio)" oninput="searchKnowledgeCases()" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+              <input id="kb-filter-query" type="text" placeholder="Pesquisa livre / Procedimento / DID" oninput="searchKnowledgeCases()" style="background:#0f172a; border:1px solid #334155; color:#fff; padding:6px 8px; border-radius:6px; font-size:12px;">
+            </div>
+            <div id="kb-cases-list" style="max-height:520px; overflow-y:auto;"></div>
+          </div>
+
+        </div>
+      </section>
+
     </main>
   </div><!-- /main-content -->
 </div><!-- /app -->
@@ -2279,6 +2385,7 @@
 <script src="/static/aguiacar.js?v=3"></script>
 <script src="/static/workshops.js?v=1"></script>
 <script src="/static/xpro.js?v=1"></script>
+<script src="/static/platform.js?v=1"></script>
 <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script>
 
 <style>

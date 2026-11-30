@@ -25,12 +25,41 @@ def client():
     return TestClient(app, client=("127.0.0.1", 50000))
 
 
+import socket
+import threading
+import uvicorn
+
+
+def _is_port_open(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.3)
+        return s.connect_ex((host, port)) == 0
+
+
 @pytest.fixture(scope="module", autouse=True)
 def setup_database():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     loop.run_until_complete(db.init_db())
+
+    server = None
+    thread = None
+    port_num = int(PORT)
+    if not _is_port_open("127.0.0.1", port_num):
+        config = uvicorn.Config(app, host="127.0.0.1", port=port_num, log_level="error")
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.time() + 5.0
+        while time.time() < deadline and not _is_port_open("127.0.0.1", port_num):
+            time.sleep(0.05)
+
     yield
+
+    if server is not None:
+        server.should_exit = True
+        if thread is not None:
+            thread.join(timeout=3.0)
     loop.close()
 
 

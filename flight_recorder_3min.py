@@ -64,7 +64,69 @@ PROFILES: Dict[str, List[str]] = {
     "turbo_diesel": ["010C", "010D", "010B", "0133", "0110", "0123", "0149", "0105"],
     "fuel_trim_ramp": ["010C", "0110", "0106", "0107", "0134", "0104", "0105", "010E"],
     "gdi_rail": ["010C", "0123", "0106", "0107", "010B", "0111", "0149", "0105"],
+    "dsg_pdk_slip_audit": ["010C", "010D", "010B", "0133", "0110", "0123", "0149", "014C"],
 }
+
+
+def detect_transient_markers(sample: Dict[str, object]) -> List[str]:
+    """Detecta transientes críticos em tempo real para comutar taxa adaptativa e gravar marcadores."""
+    markers: List[str] = []
+    pedal = sample.get("0149")
+    map_kpa = sample.get("010B")
+    rpm = sample.get("010C")
+    boost_rel = sample.get("boost_rel_bar")
+    stft = sample.get("0106")
+    rail = sample.get("0123")
+
+    if isinstance(pedal, (int, float)) and float(pedal) >= 60.0:
+        markers.append("PEDAL_TORQUE_MONITOR_ZONE_60PCT")
+    if isinstance(map_kpa, (int, float)) and float(map_kpa) >= 255.0:
+        markers.append("PID_010B_8BIT_255KPA_SATURATION")
+    if isinstance(rpm, (int, float)) and float(rpm) > 2000 and isinstance(boost_rel, (int, float)) and float(boost_rel) <= 0.05:
+        markers.append("UNDERBOOST_AT_LOAD")
+    if isinstance(stft, (int, float)) and abs(float(stft)) >= 20.0:
+        markers.append("FUEL_TRIM_SATURATION_20PCT")
+    if isinstance(rail, (int, float)) and 0 < float(rail) < 12.0 and isinstance(rpm, (int, float)) and float(rpm) > 500:
+        markers.append("GDI_LOW_RAIL_PRESSURE_COLLAPSE")
+    return markers
+
+
+def replay_flight_log(jsonl_path: str) -> List[Dict[str, object]]:
+    """Recupera e executa replay determinístico de uma sessão gravada em .jsonl."""
+    p = Path(jsonl_path)
+    if not p.is_absolute():
+        p = BASE_DIR / p
+    if not p.exists():
+        print(f"❌ Arquivo de replay não encontrado: {p}")
+        return []
+    samples: List[Dict[str, object]] = []
+    markers_total = 0
+    with open(p, "r", encoding="utf-8") as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                doc = json.loads(s)
+                samples.append(doc)
+                mks = doc.get("markers", [])
+                if isinstance(mks, list) and mks:
+                    markers_total += len(mks)
+            except Exception:
+                continue
+    print(f"📼 [REPLAY] {len(samples)} amostras recuperadas de {p.name} ({markers_total} marcadores de evento).")
+    for doc in samples:
+        sno = doc.get("sample", 0)
+        el = doc.get("elapsed_s", 0.0)
+        mks = doc.get("markers", [])
+        mk_tag = f" ⚠️ MARKERS={mks}" if mks else ""
+        kv = " | ".join(
+            f"{k}={v}"
+            for k, v in doc.items()
+            if k not in ("sample", "timestamp", "elapsed_s", "raw_hex", "markers", "polling_mode")
+        )
+        print(f"[#{int(sno):04d} | {float(el):6.1f}s] {kv}{mk_tag}")
+    return samples
 
 
 async def record_flight(
@@ -73,11 +135,17 @@ async def record_flight(
     output_jsonl: str = "flight_log.jsonl",
     protocol: str = "6",
     wait_start: bool = True,
+    ring_capacity: int = 600,
 ) -> None:
-    pids = PROFILES.get(profile, PROFILES["turbo_diesel"])
+    from collections import deque
+
+    base_pids = PROFILES.get(profile, PROFILES["turbo_diesel"])
+    fast_pids = [p for p in base_pids if p in ("010C", "010D", "010B", "0123", "0149", "0106")] or base_pids[:4]
     out_path = BASE_DIR / output_jsonl
     if STOP_FLAG.exists():
         STOP_FLAG.unlink()
+
+    ring_buffer: deque = deque(maxlen=ring_capacity)
 
     conn: Optional[sqlite3.Connection] = None
     session_id = "flight_session"
@@ -104,24 +172,33 @@ async def record_flight(
                 b_rpm = parse_kwp_or_can_pid_bytes(raw_rpm, "410C")
                 rpm_val = decode_pid("010C", b_rpm) or 0.0
                 if rpm_val > 100:
-                    print(f"🚀 Motor em funcionamento ({rpm_val} RPM)! Iniciando gravação de {duration_s}s...")
+                    print(f"🚀 Motor em funcionamento ({rpm_val} RPM)! Iniciando gravação adaptativa de {duration_s}s...")
                     break
                 await asyncio.sleep(0.5)
 
         t0 = time.time()
         sample_no = 0
+        adaptive_fast_cycles = 0
         with open(out_path, "a", encoding="utf-8") as jf:
             while (time.time() - t0) < duration_s and not STOP_FLAG.exists():
                 sample_no += 1
                 now_iso = datetime.now(timezone.utc).isoformat()
                 elapsed = round(time.time() - t0, 2)
+                polling_mode = "FAST_TRANSIENT" if adaptive_fast_cycles > 0 else "NORMAL_ADAPTIVE"
+                active_pids = fast_pids if adaptive_fast_cycles > 0 else base_pids
+                if adaptive_fast_cycles > 0:
+                    adaptive_fast_cycles -= 1
+
                 sample: Dict[str, object] = {
                     "sample": sample_no,
                     "timestamp": now_iso,
                     "elapsed_s": elapsed,
+                    "polling_mode": polling_mode,
                 }
-                for pid in pids:
+                raw_hex_map: Dict[str, str] = {}
+                for pid in active_pids:
                     raw = await vl.cmd(pid, timeout=2.0)
+                    raw_hex_map[pid] = raw.strip()
                     expected = "41" + pid[2:]
                     b_data = parse_kwp_or_can_pid_bytes(raw, expected)
                     val = decode_pid(pid, b_data)
@@ -141,25 +218,43 @@ async def record_flight(
                 if sample.get("010C") and sample.get("010D") and float(sample["010D"]) > 1.0:
                     sample["rpm_per_kmh"] = round(float(sample["010C"]) / float(sample["010D"]), 2)
 
+                markers = detect_transient_markers(sample)
+                if markers:
+                    adaptive_fast_cycles = 5  # Mantém aquisição rápida pelos próximos 5 ciclos após transiente
+                sample["markers"] = markers
+                sample["raw_hex"] = raw_hex_map
+                ring_buffer.append(sample)
+
                 if conn:
                     conn.commit()
                 jf.write(json.dumps(sample, ensure_ascii=False) + "\n")
                 jf.flush()
-                print(f"[#{sample_no:04d} | {elapsed:6.1f}s] " + " | ".join(f"{k}={v}" for k, v in sample.items() if k not in ("sample", "timestamp", "elapsed_s")))
+                print(
+                    f"[#{sample_no:04d} | {elapsed:6.1f}s | {polling_mode}] "
+                    + " | ".join(
+                        f"{k}={v}"
+                        for k, v in sample.items()
+                        if k not in ("sample", "timestamp", "elapsed_s", "raw_hex", "markers", "polling_mode")
+                    )
+                )
 
     if conn:
         conn.close()
-    print(f"✅ Gravação concluída ({sample_no} amostras salvas em {out_path}).")
+    print(f"✅ Gravação concluída ({sample_no} amostras salvas em {out_path}; buffer circular={len(ring_buffer)}).")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Gravador de Caixa-Preta AgentCarDiag")
+    parser = argparse.ArgumentParser(description="Gravador de Caixa-Preta Adaptativo AgentCarDiag")
     parser.add_argument("--profile", choices=list(PROFILES.keys()), default="turbo_diesel")
     parser.add_argument("--duration", type=int, default=180, help="Duração em segundos (default: 180)")
     parser.add_argument("--out", default="flight_log.jsonl", help="Arquivo JSONL de saída")
     parser.add_argument("--proto", default="6", help="Protocolo ATSP (6=CAN, 0=Auto/K-Line)")
     parser.add_argument("--no-wait", action="store_true", help="Inicia imediatamente sem aguardar RPM > 100")
+    parser.add_argument("--replay", default=None, help="Executa recuperação e replay de um arquivo .jsonl existente")
     args = parser.parse_args()
+    if args.replay:
+        replay_flight_log(args.replay)
+        return
     asyncio.run(
         record_flight(
             profile=args.profile,

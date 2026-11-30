@@ -1,0 +1,345 @@
+"""
+platform.py — Unified Engineering Platform Router (Etapas 2 a 9)
+Exposes:
+- /api/platform/health          (Health Monitor, Spool Integrity, Event Bus, Connections)
+- /api/platform/devices         (Device Manager, Capability Verification, Safety Policy Guard)
+- /api/platform/protocols/plan  (Protocol Engine Init Plan & Command Validation)
+- /api/platform/protocols/decode-pid (PID Decoding with 8-bit 255 kPa Saturation Trap Detection)
+- /api/platform/knowledge/cases (10 Anonymized Real Field Cases Search & Graph)
+- /api/platform/epistemic/analyze (Epistemic Engine + Hybrid AI Orchestrator with HallucinationGuard)
+- /api/platform/epistemic/ledger/{session_id} (Hash-Chained Epistemic Ledger)
+- /api/platform/flight/ingest   (Adaptive Flight Recorder Sample Ingestion)
+- /api/platform/flight/marker   (Manual & Auto Event Markers)
+- /api/platform/flight/replay/{session_id} (Crash Recovery & Deterministic Replay)
+- /api/platform/flight/sync     (Multi-Device Temporal Synchronization)
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from app.core import (
+    event_bus,
+    device_manager,
+    safety_guard,
+    protocol_engine,
+    evidence_engine,
+    knowledge_engine,
+    epistemic_diagnostic_engine,
+    flight_recorder,
+    ai_orchestrator,
+    health_monitor,
+)
+
+router = APIRouter(prefix="/api/platform", tags=["Engineering Platform v2"])
+
+
+# ─── Request Schemas ──────────────────────────────────────────────────────────
+
+class CapabilityCheckRequest(BaseModel):
+    device_family: str = Field(..., description="vlinker_mc_plus | launch_dbscar_vii | hantek_1008c | esp32s3_scanner")
+    protocol: str = Field(..., description="Protocol identifier (e.g., ISO_14230_4_KWP_FAST, ISO_9141_2_5BAUD)")
+    obd_pin: int = Field(default=7, ge=1, le=16)
+
+
+class CommandSafetyCheckRequest(BaseModel):
+    command: str
+    authorization_token: Optional[str] = None
+    authorized_scope: Optional[List[str]] = None
+
+
+class ProtocolPlanRequest(BaseModel):
+    mode: str = Field(default="CAN_11B", description="CAN_11B | ISO9141 | KWP_5BAUD | KWP_FAST | VAG_KWP_NATIVE | RENAULT_KWP_ON_CAN")
+    tx_id: str = Field(default="7E0")
+    rx_id: str = Field(default="7E8")
+    kline_target_addr: str = Field(default="10")
+
+
+class PidDecodeRequest(BaseModel):
+    pid: str
+    data_bytes: List[int]
+
+
+class EpistemicAnalyzeRequest(BaseModel):
+    session_id: str = Field(default="default_session")
+    vehicle_profile: str = Field(default="vw_group")
+    symptoms: List[str] = Field(default_factory=list)
+    dtcs: List[str] = Field(default_factory=list)
+    can_telemetry: Dict[str, Any] = Field(default_factory=dict)
+    scope_telemetry: Dict[str, Any] = Field(default_factory=dict)
+    uds_dids: Dict[str, Any] = Field(default_factory=dict)
+    device_family: str = Field(default="vlinker_mc_plus")
+    allow_external_llm: bool = Field(default=False)
+
+
+class EpistemicArtifactCreateRequest(BaseModel):
+    session_id: str
+    artifact_type: str
+    title: str
+    summary: str
+    module_id: str = ""
+    protocol: str = ""
+    obd_pin: int = 7
+    command_sent: str = ""
+    raw_response: str = ""
+    decoded_value: str = ""
+    reference_range: str = ""
+    confidence: float = 1.0
+    status: str = "ACTIVE"
+
+
+class FlightSampleIngestRequest(BaseModel):
+    session_id: str
+    values: Dict[str, Any]
+    raw_hex_map: Dict[str, str] = Field(default_factory=dict)
+    device_id: str = "vlinker_mc_plus_ble"
+    protocol: str = "ISO_15765_4_CAN_11B_500K"
+    profile: str = "turbo_diesel"
+
+
+class FlightMarkerCreateRequest(BaseModel):
+    session_id: str
+    code: str
+    description: str
+    snapshot: Dict[str, Any] = Field(default_factory=dict)
+
+
+class TemporalSyncRequest(BaseModel):
+    obd_samples: List[Dict[str, Any]]
+    scope_captures: List[Dict[str, Any]]
+    max_window_ms: float = 1500.0
+
+
+# ─── 1. Health Monitor & Event Bus ────────────────────────────────────────────
+
+@router.get("/health")
+async def get_platform_health():
+    """Returns comprehensive health metrics for storage, CAN/event spool, connections, and devices."""
+    return await health_monitor.get_comprehensive_health()
+
+
+@router.get("/events")
+async def list_recent_events(
+    topic_prefix: Optional[str] = Query(None),
+    session_id: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+):
+    return {
+        "metrics": event_bus.get_metrics(),
+        "events": event_bus.get_recent_events(topic_prefix=topic_prefix, session_id=session_id, limit=limit),
+    }
+
+
+# ─── 2. Device Manager & Safety Policy Guard ──────────────────────────────────
+
+@router.get("/devices")
+async def list_platform_devices():
+    return {"devices": device_manager.list_devices()}
+
+
+@router.post("/devices/verify-capability")
+async def verify_device_capability(req: CapabilityCheckRequest):
+    return device_manager.verify_pin_and_protocol_capability(
+        device_family=req.device_family,
+        protocol=req.protocol,
+        obd_pin=req.obd_pin,
+    )
+
+
+@router.post("/safety/validate-command")
+async def validate_command_safety_endpoint(req: CommandSafetyCheckRequest):
+    scope_set = set(req.authorized_scope) if req.authorized_scope else None
+    allowed, reason = safety_guard.validate_command_safety(
+        raw_command=req.command,
+        explicit_authorization_token=req.authorization_token,
+        authorized_scope=scope_set,
+    )
+    return {"command": req.command, "allowed": allowed, "reason": reason}
+
+
+# ─── 3. Protocol Engine ───────────────────────────────────────────────────────
+
+@router.post("/protocols/plan")
+async def build_protocol_init_plan(req: ProtocolPlanRequest):
+    plan = protocol_engine.build_vlinker_init_plan(
+        mode=req.mode,
+        tx_id=req.tx_id,
+        rx_id=req.rx_id,
+        kline_target_addr=req.kline_target_addr,
+    )
+    return plan.to_dict()
+
+
+@router.post("/protocols/decode-pid")
+async def decode_pid_endpoint(req: PidDecodeRequest):
+    return protocol_engine.decode_obd_pid(req.pid, req.data_bytes)
+
+
+# ─── 4. Knowledge Engine (10 Real Field Cases) ────────────────────────────────
+
+@router.get("/knowledge/cases")
+async def search_field_cases(
+    vehicle: Optional[str] = Query(None, description="Filter by brand, model, engine, or VIN prefix"),
+    module: Optional[str] = Query(None, description="Filter by ECU module name, role, part number, or CAN ID"),
+    dtc: Optional[str] = Query(None, description="Filter by DTC code (e.g. P0016, B1C1E-13, P0171, P0251-13, P00AF)"),
+    protocol: Optional[str] = Query(None, description="Filter by protocol (e.g. KWP, UDS, ISO_9141, DBSCAR)"),
+    symptom: Optional[str] = Query(None, description="Filter by symptom keyword"),
+    procedure: Optional[str] = Query(None, description="Filter by discriminatory test or repair procedure"),
+    pid_did: Optional[str] = Query(None, description="Filter by PID or UDS DID (e.g. 220407, 2220BD, 010B)"),
+    query: Optional[str] = Query(None, description="Free-text search across all fields"),
+):
+    matches = knowledge_engine.search_cases(
+        vehicle=vehicle,
+        module=module,
+        dtc=dtc,
+        protocol=protocol,
+        symptom=symptom,
+        procedure=procedure,
+        pid_did=pid_did,
+        query=query,
+    )
+    return {
+        "total_matched": len(matches),
+        "cases": matches,
+    }
+
+
+@router.get("/knowledge/cases/{case_id}")
+async def get_single_field_case(case_id: str):
+    c = knowledge_engine.get_case(case_id)
+    if not c:
+        raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
+    return c
+
+
+@router.get("/knowledge/graph")
+async def get_knowledge_relational_graph():
+    return knowledge_engine.build_relational_graph()
+
+
+# ─── 5. Epistemic Diagnostic Engine, Evidence Ledger & Hybrid AI Orchestrator ─
+
+@router.post("/epistemic/analyze")
+async def run_epistemic_diagnosis(req: EpistemicAnalyzeRequest):
+    result = await ai_orchestrator.orchestrate_diagnosis(
+        session_id=req.session_id,
+        vehicle_profile=req.vehicle_profile,
+        symptoms=req.symptoms,
+        dtcs=req.dtcs,
+        can_telemetry=req.can_telemetry,
+        scope_telemetry=req.scope_telemetry,
+        uds_dids=req.uds_dids,
+        device_family=req.device_family,
+        allow_external_llm=req.allow_external_llm,
+    )
+    await event_bus.publish(
+        topic="diagnostic.completed",
+        payload={
+            "session_id": req.session_id,
+            "verdict": result["recommendation"].get("veredicto_principal"),
+            "confidence": result["recommendation"].get("certeza_pct"),
+        },
+        source="ai_orchestrator",
+        session_id=req.session_id,
+        persist_critical=True,
+    )
+    return result
+
+
+@router.post("/epistemic/artifact")
+async def create_epistemic_artifact(req: EpistemicArtifactCreateRequest):
+    try:
+        art = await evidence_engine.record_artifact(
+            session_id=req.session_id,
+            artifact_type=req.artifact_type,
+            title=req.title,
+            summary=req.summary,
+            module_id=req.module_id,
+            protocol=req.protocol,
+            obd_pin=req.obd_pin,
+            command_sent=req.command_sent,
+            raw_response=req.raw_response,
+            decoded_value=req.decoded_value,
+            reference_range=req.reference_range,
+            confidence=req.confidence,
+            status=req.status,
+        )
+        return art.to_dict()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/epistemic/ledger/{session_id}")
+async def get_session_epistemic_ledger(session_id: str):
+    return await evidence_engine.get_session_epistemic_state(session_id)
+
+
+# ─── 6. Adaptive Flight Recorder & Multi-Device Sync ──────────────────────────
+
+@router.post("/flight/ingest")
+async def ingest_flight_sample(req: FlightSampleIngestRequest):
+    res = await flight_recorder.ingest_sample(
+        session_id=req.session_id,
+        values=req.values,
+        raw_hex_map=req.raw_hex_map,
+        device_id=req.device_id,
+        protocol=req.protocol,
+        profile=req.profile,
+    )
+    if res["sample"]["active_markers"]:
+        await event_bus.publish(
+            topic="flight.marker",
+            payload={
+                "session_id": req.session_id,
+                "sample_no": res["sample"]["sample_no"],
+                "markers": res["sample"]["active_markers"],
+            },
+            source="flight_recorder",
+            session_id=req.session_id,
+            persist_critical=True,
+        )
+    return res
+
+
+@router.post("/flight/marker")
+async def create_flight_marker(req: FlightMarkerCreateRequest):
+    marker = await flight_recorder.add_manual_marker(
+        session_id=req.session_id,
+        code=req.code,
+        description=req.description,
+        snapshot=req.snapshot,
+    )
+    return marker
+
+
+@router.get("/flight/replay/{session_id}")
+async def get_flight_replay(
+    session_id: str,
+    start_sample: int = Query(1, ge=1),
+    end_sample: Optional[int] = Query(None),
+):
+    return await flight_recorder.get_replay_stream(
+        session_id=session_id,
+        start_sample=start_sample,
+        end_sample=end_sample,
+    )
+
+
+@router.post("/flight/recover/{session_id}")
+async def recover_flight_session(session_id: str):
+    return await flight_recorder.recover_session(session_id)
+
+
+@router.post("/flight/sync")
+async def correlate_obd_and_scope_sync(req: TemporalSyncRequest):
+    correlations = flight_recorder.sync_engine.correlate_obd_and_scope_events(
+        obd_samples=req.obd_samples,
+        scope_captures=req.scope_captures,
+        max_window_ms=req.max_window_ms,
+    )
+    return {
+        "correlations_count": len(correlations),
+        "correlations": correlations,
+    }

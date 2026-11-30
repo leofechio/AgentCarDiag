@@ -1,0 +1,581 @@
+{
+  "schema_version": "2.0.0",
+  "description": "Base Estruturada e Anonimizada dos 10 Casos Reais Periciados em Campo — AgentCarDiag",
+  "anonymization_policy": {
+    "plates": "Substituídas por identificadores técnicos anonimizados (ex: CASE-01-ES)",
+    "vins": "Preservado prefixo técnico WMI+VDS (11 caracteres) e mascarado sequencial final (******)",
+    "equipment_ids": "MACs e seriais mascarados para publicação pública (vLinker-BLE-MC+, DBScar-VII-VCI, Hantek-1008C-USB)",
+    "client_data": "Removido qualquer nome ou dado pessoal de cliente/proprietário"
+  },
+  "cases": [
+    {
+      "case_id": "CASE-001",
+      "slug": "vw_multivan_t6_bitdi_false_dsg_slip_torque_cut_remap_audit",
+      "title": "VW Multivan T6 2.0 BiTDI — Falsa Suspeita de Patinação DSG DQ500 vs. 0.00 bar de Boost, Auditoria Forense DTC-Off e Corte de Torque Nível 2 aos 61.6% de Pedal",
+      "vehicle": {
+        "brand": "Volkswagen",
+        "model": "Multivan T6 2.0 BiTDI",
+        "year": 2016,
+        "engine_code": "CXEB",
+        "turbo_system": "BorgWarner R2S BiTurbo",
+        "vin_masked": "WV2ZZZ7HZGH******",
+        "plate_masked": "CASE-01-ES",
+        "odometer_km": 199849
+      },
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "UDS_ISO_14229", "OBD2_MODE_01"],
+      "modules": [
+        {"role": "ECM", "name": "Motor Delphi DCM6.2V", "tx_id": "7E0", "rx_id": "7E8", "part_number": "04L906056AF", "sw_version": "6207"},
+        {"role": "TCM", "name": "Câmbio DSG DQ500-7A", "tx_id": "7E1", "rx_id": "7E9", "part_number": "0BT300012C", "sw_version": "5302"},
+        {"role": "ABS_ESC", "name": "ESC MK100", "tx_id": "713", "rx_id": "77D", "part_number": "7E0907379Q"},
+        {"role": "IPC", "name": "Painel de Instrumentos", "tx_id": "714", "rx_id": "77E", "part_number": "7E0920880L"}
+      ],
+      "symptoms": [
+        "Perda severa de potência em movimento",
+        "Sensação de patinação da embreagem do câmbio DSG ao acelerar",
+        "Entrada em modo de emergência e corte brusco ao forçar o pedal do acelerador",
+        "Ausência imediata de luz de anomalia (MIL) apesar de 0.00 bar de pressão de turbo"
+      ],
+      "dtcs": [
+        {"code": "P00AF", "module": "ECM", "status": "ACTIVE_ON_DEMAND", "description": "Desempenho do Módulo de Controle de Pressão do Turbo A (Cápsula HP G581)"},
+        {"code": "P0299", "module": "ECM", "status": "MASKED_BY_TUNING", "description": "Underboost do Turboalimentador (suprimido por máscara de chiptuning DTC-Off)"}
+      ],
+      "pids_and_dids": [
+        {"type": "UDS_DID", "id": "220407", "module": "ECM", "name": "Flash Programming Counter", "observed_value": "0x0E (14 gravações)", "reference_value": "0x00..0x02 original OEM"},
+        {"type": "UDS_DID", "id": "22F15B", "module": "ECM", "name": "Flash Tool Fingerprint", "observed_value": "0C 0B 18 01 02 03 04 05 06", "reference_value": "Assinatura OEM ODIS"},
+        {"type": "UDS_DID", "id": "22101A", "module": "TCM", "name": "Odômetro Real Interno DSG", "observed_value": "199849 km", "reference_value": "Consistente com IPC"},
+        {"type": "UDS_DID", "id": "22101B", "module": "TCM", "name": "Odômetro Última Adaptação Embreagem", "observed_value": "196258 km", "reference_value": "< 10000 km de delta"},
+        {"type": "UDS_DID", "id": "221057", "module": "TCM", "name": "Embreagem K1 Kiss Point / Max Pressure", "observed_value": "2.36 bar / 13.02 bar", "reference_value": "2.0-3.5 bar / 12-15 bar"},
+        {"type": "UDS_DID", "id": "221059", "module": "TCM", "name": "Embreagem K2 Kiss Point / Max Pressure", "observed_value": "3.42 bar / 14.00 bar", "reference_value": "2.0-3.8 bar / 12-15 bar"},
+        {"type": "UDS_DID", "id": "2220BD", "module": "ECM", "name": "Posição mV Cápsula Turbo HP G581", "observed_value": "780 mV repouso -> 675 mV falha P00AF", "reference_value": "Excursão completa 780 mV -> 180 mV"},
+        {"type": "OBD_PID", "id": "010B", "module": "ECM", "name": "MAP Pressão Absoluta Coletor", "observed_value": "90 kPa pré-reparo -> 255 kPa pós-reparo", "reference_value": "220..255 kPa sob plena carga"},
+        {"type": "OBD_PID", "id": "0110", "module": "ECM", "name": "MAF Fluxo de Massa de Ar", "observed_value": "23..30 g/s pré-reparo -> 168.06 g/s pós-reparo", "reference_value": "> 140 g/s sob plena carga"},
+        {"type": "OBD_PID", "id": "0123", "module": "ECM", "name": "Pressão Rail Combustível", "observed_value": "1033 bar pré-reparo -> 2001.0 bar pós-reparo", "reference_value": "1800..2000 bar sob plena carga"},
+        {"type": "OBD_PID", "id": "0149", "module": "ECM", "name": "Posição Pedal Acelerador D", "observed_value": "Corte brusco de torque ao cruzar 61.6%", "reference_value": "Progressão linear sem corte"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "Cliente relata que o giro sobe sem ganho proporcional de velocidade e suspeita de patinação da DSG DQ500.",
+          "Sem DTC P0299 visível no painel apesar de o motor não desenvolver potência."
+        ],
+        "evidences": [
+          "DID 22 04 07 = 14 gravações flash e DID 22 F1 5B = 0C 0B 18 01 02 03 04 05 06 comprovam remap com DTC-Off mascarando P0299.",
+          "Flight Recorder em 1ª a 4ª marchas comprova 0% de patinação: RPM motor (7E8) e eixo de entrada DSG (7E9) 100% travados com relação RPM/km/h constante.",
+          "MAP (010B) travado em 90 kPa (0.00 bar boost relativo) e MAF (0110) em 23-30 g/s a 2336 RPM; corte Nível 2 fecha TVA (014C) a 0% ao cruzar 61.6% de pedal (0149)."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Patinação mecânica/hidráulica das embreagens K1/K2 da transmissão DSG DQ500.",
+          "H2 (Confirmada): Perda total de sobrealimentação no estágio de alta pressão (HP) do BiTurbo por falha de vácuo/vedação V-band, mascarada por remap DTC-Off, provocando kickdown da DSG + limitador de fumaça."
+        ],
+        "discriminatory_tests": [
+          "Ensaio dinâmico Flight Recorder comparando relação RPM/km/h e pressões K1/K2 (DIDs 221057/221059) vs. Boost Relativo (010B - 0133) e posição G581 (DID 2220BD)."
+        ],
+        "confirmations": [
+          "Após reparo do circuito de vácuo do estágio HP do BiTurbo e vedação da abraçadeira V-band do DPF, o Boost subiu de 0.00 bar para +1.64 bar (MAP 255 kPa), MAF subiu para 168.06 g/s e Rail atingiu 2001.0 bar."
+        ],
+        "conclusion": "Transmissão DSG DQ500 100% íntegra (0% patinação). A sensação de patinação era causada pelo kickdown automático da DSG diante da falta de torque por 0.00 bar de boost no BiTurbo (circuito de vácuo HP + V-band DPF), ocultada por reprogramação DTC-Off na Delphi DCM6.2V."
+      },
+      "procedure": "1. Auditar contador de flash (22 04 07) e fingerprint (22 F1 5B). 2. Ler pressões e adaptações DSG em sessão 10 03 (22 10 57..5D), retornando à sessão 10 01 antes do Flight Recorder Modo 01. 3. Gravar puxada em 1ª-4ª marchas medindo RPM/km/h, MAP (010B), MAF (0110) e Pedal (0149). 4. Reparar vácuo do estágio HP BiTurbo e abraçadeira V-band DPF."
+    },
+    {
+      "case_id": "CASE-002",
+      "slug": "mercedes_sprinter_w910_ezs167_can_subnets_airbag_orc177_mat_330ohm",
+      "title": "Mercedes-Benz Sprinter 311 CDI W910 — Mapeamento de 3 Sub-Redes CAN (Gateway EZS167) e Resolução do DTC B1C1E-13 (Airbag ORC177) em Cascata com U0452-FA (CPC_NG)",
+      "vehicle": {
+        "brand": "Mercedes-Benz",
+        "model": "Sprinter 311 CDI W910",
+        "year": 2019,
+        "engine_code": "OM651",
+        "vin_masked": "WDB9106211P******",
+        "plate_masked": "CASE-02-ES"
+      },
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "UDS_ISO_14229"],
+      "modules": [
+        {"role": "ECM", "name": "Motor Delphi CRD3", "tx_id": "7E0", "rx_id": "7E8", "part_number": "A6519013302", "subnet": "Powertrain (RX = TX + 0x08)"},
+        {"role": "CPC", "name": "CPC_NG Powertrain Controller", "tx_id": "7E2", "rx_id": "7EA", "part_number": "A9079002904", "subnet": "Powertrain (RX = TX + 0x08)"},
+        {"role": "SCR", "name": "SCR / AdBlue", "tx_id": "7E3", "rx_id": "7EB", "subnet": "Powertrain (RX = TX + 0x08)"},
+        {"role": "FSCM", "name": "Bomba de Combustível FSCM", "tx_id": "7E5", "rx_id": "7ED", "subnet": "Powertrain (RX = TX + 0x08)"},
+        {"role": "GATEWAY", "name": "EZS167 Ignição Eletrônica / Gateway", "tx_id": "745", "rx_id": "725", "part_number": "A1679012702", "subnet": "Gateway & Coluna (RX = TX - 0x20)"},
+        {"role": "SCM", "name": "Coluna de Direção", "tx_id": "742", "rx_id": "722", "part_number": "A0009016204", "subnet": "Gateway & Coluna (RX = TX - 0x20)"},
+        {"role": "SRS", "name": "Airbag SRS ORC177 (N2/10)", "tx_id": "645", "rx_id": "5C5", "part_number": "A9079017900", "subnet": "Carroceria, Painel & Airbag (RX = TX - 0x80)"},
+        {"role": "IPC", "name": "Painel IC907", "tx_id": "641", "rx_id": "5C1", "subnet": "Carroceria, Painel & Airbag (RX = TX - 0x80)"},
+        {"role": "BCM", "name": "SAM / BCM Carroceria", "tx_id": "609", "rx_id": "589", "subnet": "Carroceria, Painel & Airbag (RX = TX - 0x80)"},
+        {"role": "HU", "name": "MBUX Head Unit", "tx_id": "638", "rx_id": "5B8", "subnet": "Carroceria, Painel & Airbag (RX = TX - 0x80)"}
+      ],
+      "symptoms": [
+        "Luz de Airbag / SRS acesa permanentemente no painel IC907",
+        "Falha de comunicação de rede U0452-FA registrada no controlador de powertrain CPC_NG",
+        "ECM CRD3 ignora broadcast funcional 7DF e exige endereçamento físico 7E0"
+      ],
+      "dtcs": [
+        {"code": "B1C1E-13", "raw_uds": "9C 1E 13", "module": "SRS", "status": "0x29 (Ativo - Circuito Aberto)", "is_root": true, "description": "Circuito Aberto no Tapete Sensor de Ocupação do Banco"},
+        {"code": "U0452-FA", "raw_uds": "C4 52 FA", "module": "CPC", "status": "0x29 (Cascata CAN)", "is_root": false, "caused_by": "B1C1E-13", "description": "Sinal inválido recebido do módulo de restrição suplementar SRS (ORC177)"}
+      ],
+      "pids_and_dids": [
+        {"type": "UDS_DID", "id": "220100", "module": "SRS", "name": "Resistência das Espoletas Pirotécnicas (Squibs)", "observed_value": "00 5A (~2.4 Ohms simétricos)", "reference_value": "2.2 a 3.3 Ohms"},
+        {"type": "UDS_DID", "id": "220205", "module": "SRS", "name": "Tapete Sensor de Ocupação do Banco", "observed_value": "0xFF (Circuito Aberto)", "reference_value": "300 a 400 Ohms em repouso (banco vazio)"},
+        {"type": "UDS_DID", "id": "220206", "module": "SRS", "name": "Fivela do Cinto / Ocupação", "observed_value": "0xFF (Circuito Aberto)", "reference_value": "300 a 400 Ohms"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "Luz de SRS acesa no painel IC907 e código U0452-FA presente no CPC_NG (7E2 -> 7EA)."
+        ],
+        "evidences": [
+          "Varredura nas 3 sub-redes roteadas pelo Gateway EZS167 localizou o módulo Airbag ORC177 em 645 -> 5C5 com DTC ativo B1C1E-13 (9C 1E 13, status 0x29).",
+          "DID 22 01 00 confirmou espoletas pirotécnicas íntegras (~2.4 Ohms), enquanto DIDs 22 02 05 / 22 02 06 acusaram 0xFF (Circuito Aberto) no tapete sensor de ocupação."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Falha de espoleta pirotécnica (2.2-3.3 Ohms) ou falha interna do CPC_NG.",
+          "H2 (Confirmada): Interrupção no tapete sensor resistivo de ocupação do banco (300-400 Ohms em repouso), gerando B1C1E-13 no ORC177 e propagando U0452-FA via CAN para o CPC_NG."
+        ],
+        "discriminatory_tests": [
+          "Simulação resistiva diferencial de 330 Ohms (faixa de tapete 300-400 Ohms, distinta dos 2.4 Ohms de espoleta) na linha do tapete sensor de ocupação monitorando transição do byte de status UDS."
+        ],
+        "confirmations": [
+          "Ao aplicar resistor de 330 Ohms na linha do tapete, o status do DTC B1C1E-13 mudou instantaneamente de 0x29 (Ativo) para 0x28 (Histórico), permitindo limpeza definitiva (14 FF FF FF) em 645 e 7E2."
+        ],
+        "conclusion": "Circuito aberto no tapete sensor de ocupação do banco (300-400 Ohms) causava o DTC raiz B1C1E-13 no Airbag ORC177 (645->5C5) e o DTC em cascata U0452-FA no CPC_NG (7E2->7EA)."
+      },
+      "procedure": "1. Configurar filtro CAN físico para sub-rede 3 (ATSH 645 / ATCRA 5C5). 2. Ler DTCs via 19 02 AF e comparar DID 22 01 00 (squibs 2.4 Ohms) vs DID 22 02 05/06 (tapete 300-400 Ohms). 3. Aplicar resistor de contraprova de 330 Ohms na linha do tapete e confirmar transição de status 0x29 -> 0x28 antes de executar 14 FF FF FF no ORC177 (645) e CPC_NG (7E2)."
+    },
+    {
+      "case_id": "CASE-003",
+      "slug": "porsche_panamera_970_v8_dfi_p0016_can_cascade_psm_pasm",
+      "title": "Porsche Panamera 970 4.8 V8 DFI — Diagnóstico de Efeito Cascata CAN: DTC Raiz P0016 no DME Desativando PSM+ e Tração Total (PTM/AWD) na Partida a Frio",
+      "vehicle": {
+        "brand": "Porsche",
+        "model": "Panamera 970 4.8 V8 DFI",
+        "year": 2010,
+        "engine_code": "M48.40",
+        "vin_masked": "WP0ZZZ97ZAL******",
+        "plate_masked": "CASE-03-ES"
+      },
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "UDS_ISO_14229", "OBD2_MODE_01_02"],
+      "modules": [
+        {"role": "DME", "name": "DME Motor V8 DFI", "tx_id": "7E0", "rx_id": "7E8", "part_number": "97061858112_1175"},
+        {"role": "PDK", "name": "Câmbio PDK", "tx_id": "7E1", "rx_id": "7E9", "part_number": "97061839025_RW012"},
+        {"role": "GATEWAY", "name": "Gateway CAN", "tx_id": "710", "rx_id": "77A"},
+        {"role": "PSM", "name": "PSM+ Estabilidade/ABS", "tx_id": "713", "rx_id": "77D", "part_number": "97061811313"},
+        {"role": "IPC", "name": "Painel KI G1V8_T", "tx_id": "714", "rx_id": "77E"},
+        {"role": "SRS", "name": "Airbag POSIP", "tx_id": "715", "rx_id": "77F"},
+        {"role": "PDCC", "name": "Controle Dinâmico de Chassi", "tx_id": "722", "rx_id": "78C"},
+        {"role": "EPB", "name": "Freio de Estacionamento Elétrico", "tx_id": "752", "rx_id": "7BC"},
+        {"role": "PASM", "name": "Suspensão Ativa PASM", "tx_id": "755", "rx_id": "7BF"},
+        {"role": "ACC", "name": "Piloto Automático Adaptativo", "tx_id": "757", "rx_id": "7C1"}
+      ],
+      "symptoms": [
+        "Alertas múltiplos simultâneos no painel na partida a frio: Luz de Motor (MIL ON), Falha PSM e Perturbação da Tração Total (PTM/AWD)"
+      ],
+      "dtcs": [
+        {"code": "P0016", "module": "DME", "status": "CONFIRMED_PERMANENT", "is_root": true, "description": "Correlação Virabrequim vs. Comando de Válvulas Banco 1 Sensor A"},
+        {"code": "C12080", "module": "PSM", "status": "0xFF (Ativo - Cascata CAN)", "is_root": false, "caused_by": "P0016", "description": "Sinal de torque do motor inválido no barramento CAN (enviado pelo DME)"},
+        {"code": "C12097", "module": "PASM", "status": "0x09 (Ativo - Cascata CAN)", "is_root": false, "caused_by": "P0016", "description": "Falha de interface de torque DME desativando PASM/PTM"}
+      ],
+      "pids_and_dids": [
+        {"type": "FREEZE_FRAME", "id": "0205", "module": "DME", "name": "ECT no Freeze Frame P0016", "observed_value": "20°C (partida a frio, 1343 RPM, 0 km/h, MAP 66 kPa, Avanço -10.0°)", "reference_value": "Sincronismo estável na partida a frio"},
+        {"type": "OBD_PID", "id": "0123", "module": "DME", "name": "Pressão Rail GDI em Movimento", "observed_value": "36.5 a 96.7 bar", "reference_value": "35 a 120 bar"},
+        {"type": "OBD_PID", "id": "0106_0109", "module": "DME", "name": "Fuel Trims Bancos 1 e 2", "observed_value": "B1: +3.1% / -7.8% | B2: +0.8% / -3.1%", "reference_value": "-10% a +10%"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "Painel acusa falha simultânea de Motor, Controle de Estabilidade PSM e Tração Total PTM/AWD."
+        ],
+        "evidences": [
+          "Varredura completa nos 14 módulos CAN mostrou Câmbio PDK (7E1->7E9) com 0 DTCs.",
+          "DME (7E0->7E8) registrou P0016 com Freeze Frame exatamente na partida a frio (ECT 20°C, 1343 RPM, 0 km/h).",
+          "PSM+ (713->77D) registrou C12080 e PASM (755->7BF) registrou C12097 por invalidação da mensagem CAN de torque emitida pelo DME."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Defeito na transmissão PDK, sensores ABS/PSM ou caixa de transferência PTM.",
+          "H2 (Confirmada): Desvio mecânico/hidráulico de fase no comando do Banco 1 na partida a frio (variador VarioCam Plus / solenoide VVT Banco 1), fazendo o DME invalidar o flag de torque CAN e desativar PSM+ e PTM em cascata."
+        ],
+        "discriminatory_tests": [
+          "Correlação entre Freeze Frame do Modo 02 no DME (7E0), varredura UDS nos 14 módulos do chassi 970 (offset RX = TX + 0x6A) e ensaio dinâmico de 469 amostras."
+        ],
+        "confirmations": [
+          "Câmbio PDK, pressão GDI (36.5-96.7 bar) e Fuel Trims dentro dos parâmetros nominais; falha restrita ao sincronismo de fase do Banco 1 na partida a frio."
+        ],
+        "conclusion": "Falha raiz exclusiva de sincronismo de fase no Banco 1 (P0016 — variador VarioCam Plus / solenoide VVT Banco 1). Os alertas de PSM+ (C12080) e PASM/PTM (C12097) são efeitos em cascata na rede CAN."
+      },
+      "procedure": "1. Escanear os 14 módulos CAN do chassi 970 (RX = TX + 0x6A para chassi, RX = TX + 0x08 para DME/PDK). 2. Extrair Freeze Frame Modo 02 do P0016 no DME. 3. Inspecionar solenoide VVT e parafusos do variador VarioCam Plus do Banco 1."
+    },
+    {
+      "case_id": "CASE-004",
+      "slug": "audi_s4_b6_v8_bbk_vag_native_kwp2000_1089_hidden_dtcs_airbag_7_5_ohm",
+      "title": "Audi S4 B6 (8E) 4.2L V8 40V — Sessão Nativa VAG KWP2000 (10 89) Revelando 9 DTCs Ocultos no OBD Genérico, Monitoramento de Misfires por Cilindro e Contraprova Elétrica do Airbag (7.5 Ω)",
+      "vehicle": {
+        "brand": "Audi",
+        "model": "S4 B6 (8E) 4.2L V8 40V",
+        "year": 2003,
+        "engine_code": "BBK",
+        "vin_masked": "WAUZZZ8E23A******",
+        "plate_masked": "CASE-04-ES"
+      },
+      "protocols": ["ISO_14230_4_KWP_FAST", "ISO_14230_4_KWP_5BAUD", "VAG_KWP2000_NATIVE_1089"],
+      "modules": [
+        {"role": "ECM", "name": "Bosch ME7.1.1", "kline_header": "81 10 F1", "target_addr": "10", "part_number": "8E0910560", "sw_version": "0030", "hw_part": "8E0907560"},
+        {"role": "IPC", "name": "Kombiinstrument B6", "kline_header": "81 60 F1", "target_addr": "60", "part_number": "_Audi_B6HMJ02 V006.08"},
+        {"role": "SRS", "name": "Central Airbag J234 / Sensores G283-G284", "kline_header": "81 58 F1", "target_addr": "58", "part_number": "8E0959651B"}
+      ],
+      "symptoms": [
+        "Scanner OBD-II genérico mostra apenas 1 código (P0501), mas veículo apresenta aquecimento (105°C) e aspereza nos primeiros segundos a frio",
+        "Necessidade de identificação física do chicote do sensor de impacto frontal do airbag (conector amarelo desconectado)"
+      ],
+      "dtcs": [
+        {"code": "P0300", "vag_code": "16684", "module": "ECM", "status": "COLD_START_TRANSIENT", "description": "Misfire múltiplo detectado"},
+        {"code": "P0302", "vag_code": "16686", "module": "ECM", "status": "COLD_START_TRANSIENT", "description": "Misfire no Cilindro 2"},
+        {"code": "P1423", "vag_code": "17831", "module": "ECM", "status": "STORED", "description": "Sistema de Ar Secundário (SAI) Banco 1 — Fluxo Insuficiente"},
+        {"code": "P1411", "vag_code": "17819", "module": "ECM", "status": "STORED", "description": "Sistema de Ar Secundário (SAI) Banco 2 — Fluxo Insuficiente"},
+        {"code": "P1672", "vag_code": "18080", "module": "ECM", "status": "ACTIVE", "description": "Controle da Ventoinha de Arrefecimento 1 — Circuito Aberto/Curto à Massa"},
+        {"code": "P1900", "vag_code": "18308", "module": "ECM", "status": "ACTIVE", "description": "Controle da Ventoinha de Arrefecimento 2 — Circuito Aberto/Curto à Massa"},
+        {"code": "P1917", "vag_code": "18325", "module": "ECM", "status": "IMMEDIATE_RETURN", "is_root": true, "description": "Relé da Bomba de Pós-Arrefecimento Auxiliar (J151)"},
+        {"code": "P1602", "vag_code": "18010", "module": "ECM", "status": "HISTORICAL", "description": "Tensão baixa no Terminal 30"},
+        {"code": "P0501", "vag_code": "16885", "module": "ECM", "status": "STORED", "description": "Sensor de Velocidade do Veículo (VSS) — Sinal Inplausível"}
+      ],
+      "pids_and_dids": [
+        {"type": "KWP_SERVICE", "id": "1089_1800FF00", "module": "ECM", "name": "Leitura Nativa de DTCs VAG em Sessão 10 89", "observed_value": "9 DTCs completos revelados (vs 1 no Modo 03 OBD)", "reference_value": "0 DTCs"},
+        {"type": "KWP_BLOCK", "id": "210E_2111", "module": "ECM", "name": "Grupos 014..017 Contadores de Misfire Cilindros 1..8", "observed_value": "RUN 1: 8 misfires nos primeiros segundos a frio; RUN 2 aquecido: 0 misfires em todos os 8 cilindros", "reference_value": "0 misfires contínuos"},
+        {"type": "ELECTRICAL_MEASUREMENT", "id": "SRS_G283_GND_OHM", "module": "SRS", "name": "Impedância à massa do pino de referência do conector amarelo G283 via J234", "observed_value": "7.5 Ohms exatos", "reference_value": "7.5 Ohms (assinatura da malha interna J234)"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "Modo 03 OBD-II genérico (ATSP4) reportava apenas P0501 na Bosch ME7.1.1.",
+          "Motor atingiu pico térmico de 105.0°C em marcha lenta prolongada."
+        ],
+        "evidences": [
+          "Abertura de KWP2000 Fast Init (ATSP5, ATSH 81 10 F1) + Sessão Diagnóstica Nativa VAG (10 89) + comando 18 00 FF 00 revelou 9 DTCs, incluindo P1917 (18325 Relé J151) e P1672/P1900 (Ventoinhas 1 e 2).",
+          "Monitoramento em tempo real dos blocos 21 0E..21 11 (Grupos 014-017) em duas corridas (5m36s e 6m11s) comprovou 0 misfires com motor aquecido e retorno imediato exclusivo do código 18325 (P1917) com temperatura a 105.0°C.",
+          "Medição ôhmica no conector amarelo do sensor frontal de impacto (8E0 959 651 B) identificou 7.5 Ohms para a massa através da central J234 no par trançado Branco + Marrom."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Falha crônica de bobinas/velas nos 8 cilindros.",
+          "H2 (Confirmada): Falha elétrica ativa no circuito do Relé da Bomba de Pós-Arrefecimento Auxiliar (J151 — P1917/18325) e módulo de controle das ventoinhas (P1672/P1900)."
+        ],
+        "discriminatory_tests": [
+          "Comparação entre RUN 1 (partida a frio) e RUN 2 (pós-reset aquecido) lendo contadores individuais de misfire por cilindro (21 0E..21 11) e re-leitura 18 00 FF 00 em sessão 10 89."
+        ],
+        "confirmations": [
+          "0 misfires em todos os 8 cilindros entre 600 e 3040 RPM no RUN 2; retorno imediato apenas do P1917 (18325) acompanhado de 105.0°C."
+        ],
+        "conclusion": "O modo OBD genérico oculta 8 dos 9 DTCs da Bosch ME7.1.1. A falha ativa real que exige reparo imediato é o circuito do relé J151 / controle de ventoinhas (18325 / P1917)."
+      },
+      "procedure": "1. Inicializar K-Line com ATSP5 e header físico ATSH 81 10 F1. 2. Abrir sessão VAG 10 89 e consultar todos os DTCs com 18 00 FF 00. 3. Monitorar misfires por cilindro nos blocos 21 0E, 21 0F, 21 10 e 21 11."
+    },
+    {
+      "case_id": "CASE-005",
+      "slug": "audi_a4_b6_p0171_static_ramp_test_maf_fuel_vs_vacuum_leak",
+      "title": "Audi A4 B6 Gasolina — Metodologia do Teste de Rampa Estática para Diagnóstico Diferencial de P0171 (Vazamento de Vácuo vs. Déficit Proporcional de Vazão MAF/Combustível)",
+      "vehicle": {
+        "brand": "Audi",
+        "model": "A4 B6 (8E) Gasolina",
+        "year": 2001,
+        "vin_masked": "WAUZZZ8EZ1A******",
+        "plate_masked": "CASE-05-ES"
+      },
+      "protocols": ["ISO_14230_4_KWP_5BAUD", "OBD2_MODE_01_02"],
+      "modules": [
+        {"role": "ECM", "name": "Bosch ME7.5 Gasolina", "kline_header": "C2 33 F1", "target_addr": "10"}
+      ],
+      "symptoms": [
+        "Luz de injeção (MIL) acesa com código P0171 (Sistema Muito Pobre — Banco 1)",
+        "LTFT travado no limite máximo de enriquecimento (+25.0%)"
+      ],
+      "dtcs": [
+        {"code": "P0171", "module": "ECM", "status": "CONFIRMED", "is_root": true, "description": "Sistema de Combustível Muito Pobre (Banco 1)"}
+      ],
+      "pids_and_dids": [
+        {"type": "FREEZE_FRAME", "id": "0206_0207", "module": "ECM", "name": "Freeze Frame P0171", "observed_value": "ECT 96°C | 2120 RPM | 26 km/h | Carga 22.4% | LTFT +24.2% | STFT +17.2%", "reference_value": "STFT/LTFT entre -10% e +10%"},
+        {"type": "OBD_PID", "id": "0106_0107_IDLE", "module": "ECM", "name": "Trims e MAF em Marcha Lenta (751-764 RPM)", "observed_value": "MAF 2.00..2.25 g/s | LTFT +25.0% | STFT -3.9% a +1.6% (Total ~+24.2%)", "reference_value": "Total < +10%"},
+        {"type": "OBD_PID", "id": "0106_0107_3500RPM", "module": "ECM", "name": "Trims e MAF em Alta Rotação Constante (3225-3498 RPM)", "observed_value": "MAF 9.50..10.25 g/s | LTFT +25.0% | STFT subiu para +5.5% a +8.59% (Total +33.6%!)", "reference_value": "Se fosse vácuo, STFT cairia para ~0% em 3500 RPM"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "DTC P0171 ativo com LTFT saturado em +25.0% em marcha lenta."
+        ],
+        "evidences": [
+          "No Teste de Rampa Estática (35s): em marcha lenta (755 RPM, MAF 2.1 g/s) a correção total era +24.2% (LTFT +25%, STFT ~0%).",
+          "Ao sustentar 3300-3500 RPM (MAF 10.25 g/s), o STFT NÃO caiu; pelo contrário, subiu para +8.59% sobre os +25.0% de LTFT (correção total = +33.6%)."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Micro-vazamento de vácuo no coletor de admissão pós-borboleta (que se diluiria a 3500 RPM fazendo o STFT cair para ~0%).",
+          "H2 (Confirmada): Déficit proporcional à vazão de ar/combustível (MAF subestimando massa de ar a 10.25 g/s, baixa pressão/vazão da bomba de combustível ou ruptura grande pós-MAF/PCV)."
+        ],
+        "discriminatory_tests": [
+          "Teste de Rampa Estática de 35 segundos comparando soma (STFT + LTFT) e fluxo MAF em marcha lenta (~750 RPM) vs. rotação elevada sustentada (~3400 RPM)."
+        ],
+        "confirmations": [
+          "Aumento da correção total de +24.2% (lenta) para +33.6% (3498 RPM) comprova matematicamente falha proporcional ao fluxo."
+        ],
+        "conclusion": "Descartado micro-vazamento de vácuo no coletor. O P0171 decorre de déficit proporcional à vazão (subleitura do sensor MAF, queda de vazão/pressão da bomba de combustível ou entrada falsa de grande porte entre MAF e turbina/borboleta)."
+      },
+      "procedure": "1. Gravar perfil 'fuel_trim_ramp' (010C, 0110, 0106, 0107, 0134, 0104, 0105) por 15s em marcha lenta (750 RPM) e 20s a 3400 RPM constantes. 2. Se (STFT+LTFT) diminuir em 3400 RPM -> vazamento de vácuo no coletor; se aumentar ou permanecer > +25% -> testar MAF e pressão/vazão de combustível sob carga."
+    },
+    {
+      "case_id": "CASE-006",
+      "slug": "ford_transit_courier_10_ecoboost_med17_hpfp_mosfet_hantek_proof",
+      "title": "Ford Transit Courier 1.0 EcoBoost GDI — Diagnóstico Digital (vLinker) + Prova Física no Osciloscópio Hantek 1008C Comprovando Queima do MOSFET Low-Side PWM Interno da ECM Bosch MED17",
+      "vehicle": {
+        "brand": "Ford",
+        "model": "Transit Courier 1.0 EcoBoost GDI",
+        "year": 2015,
+        "engine_code": "EcoBoost 1.0 GDI 3-Cyl",
+        "vin_masked": "WF0NXXTACNF******",
+        "plate_masked": "CASE-06-ES"
+      },
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "UDS_ISO_14229", "OBD2_MODE_01", "HANTEK_1008C_PHYSICAL_SCOPE"],
+      "modules": [
+        {"role": "ECM", "name": "Bosch MED17", "tx_id": "7E0", "rx_id": "7E8", "part_number": "ET71-14C204-NA"},
+        {"role": "IPC", "name": "Painel de Instrumentos", "tx_id": "720", "rx_id": "728"},
+        {"role": "PSCM", "name": "Direção Elétrica PSCM", "tx_id": "730", "rx_id": "738"},
+        {"role": "RCM", "name": "Airbag RCM", "tx_id": "737", "rx_id": "73F"},
+        {"role": "ABS", "name": "Freios ABS", "tx_id": "760", "rx_id": "768"}
+      ],
+      "symptoms": [
+        "Motor funciona apenas com pressão residual da bomba elétrica de baixa do tanque (~7.25 bar no Rail GDI)",
+        "Falta severa de potência e STFT saturado em +25.0%",
+        "Substituição prévia da bomba mecânica de alta pressão (HPFP) e teste de continuidade do chicote (< 0.5 Ohm) não resolveram o defeito"
+      ],
+      "dtcs": [
+        {"code": "P0251-13", "module": "ECM", "status": "0x64 (Ativo - Circuito Aberto)", "is_root": true, "description": "Circuito Aberto no Controle de Dosagem da Bomba de Alta Pressão de Combustível (HPFP 'A')"},
+        {"code": "P0087-62", "module": "ECM", "status": "0x64 (Consequência)", "is_root": false, "caused_by": "P0251-13", "description": "Pressão do Rail de Combustível Muito Baixa"},
+        {"code": "P053F-21", "module": "ECM", "status": "0x6C (Consequência)", "is_root": false, "caused_by": "P0251-13", "description": "Pressão de Combustível na Partida a Frio Baixa"}
+      ],
+      "pids_and_dids": [
+        {"type": "OBD_PID", "id": "0123", "module": "ECM", "name": "Pressão do Rail GDI (133 amostras / 162s)", "observed_value": "6.90 a 8.40 bar (média 7.25 bar)", "reference_value": "30 a 50+ bar em marcha lenta GDI"},
+        {"type": "OBD_PID", "id": "0106", "module": "ECM", "name": "STFT Banco 1", "observed_value": "+25.0% saturado (LTFT +7.0% a +13.3%)", "reference_value": "-10% a +10%"},
+        {"type": "SCOPE_CAPTURE", "id": "HANTEK_CH1_CH2_HPFP", "module": "ECM", "name": "Hantek 1008C (5.00 V/div, 10.00 ms/div) CH1 (+V) vs CH2 (Retorno Low-Side PWM ECM) sob carga", "observed_value": "Pulso inicial de +11.5 V por 2.5 ms em CH1 e CH2 simultaneamente (ΔV = 0.0 V, sem aterramento PWM), seguido de corte para 0 V", "reference_value": "CH1 em +12V/+11.5V e CH2 chaveando a 0V (GND) em PWM com ΔV ~ 11.5V sobre a carga"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "ECM registra P0251-13, P0087-62 e P053F-21 mesmo após troca da bomba HPFP e medição de continuidade perfeita (< 0.5 Ohm) nos 2 fios do chicote."
+        ],
+        "evidences": [
+          "Telemetria OBD (PID 0123) confirma pressão do Rail travada em 7.25 bar (pressão exclusiva da bomba de baixa do tanque) e STFT em +25.0%.",
+          "Captura física de 2 canais no Osciloscópio Hantek 1008C com lâmpada de carga no conector da válvula dosadora da HPFP mostrou que, na partida, o CH1 (+ alimentação) sobe a +11.5 V por ~2.5 ms e o CH2 (pino de retorno PWM da ECM) sobe junto para +11.5 V sem realizar qualquer chaveamento para 0 V (ΔV = 0 V sobre a carga), cortando em seguida para 0 V."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Defeito mecânico/solenoide na bomba HPFP ou rompimento do chicote externo.",
+          "H2 (Confirmada): Queima em circuito aberto do driver transistor MOSFET low-side PWM interno da unidade de comando Bosch MED17 (ET71-14C204-NA)."
+        ],
+        "discriminatory_tests": [
+          "Ensaio simultâneo de 2 canais sob carga no osciloscópio Hantek 1008C (CH1 no positivo da válvula HPFP, CH2 no pino de controle negativo PWM da ECM) durante a partida."
+        ],
+        "confirmations": [
+          "Ausência total de chaveamento ao terra no CH2 (ΔV = 0 V durante o pulso de diagnóstico de 2.5 ms da MED17) comprova circuito aberto dentro do estágio de potência da ECU."
+        ],
+        "conclusion": "Queima interna comprovada do driver negativo (transistor MOSFET low-side PWM) da válvula dosadora da HPFP dentro da ECM Bosch MED17 (ET71-14C204-NA)."
+      },
+      "procedure": "1. Confirmar P0251-13 e pressão de Rail ~7 bar via PID 0123. 2. Conectar carga no conector de 2 vias da válvula dosadora HPFP. 3. Monitorar no Hantek 1008C (5 V/div, 10 ms/div) CH1 (alimentação +) e CH2 (retorno PWM ECM) na partida. 4. Se CH1 e CH2 subirem juntos a +11.5V sem pulso a 0V em CH2 (ΔV = 0V), substituir/reparar driver MOSFET na Bosch MED17."
+    },
+    {
+      "case_id": "CASE-007",
+      "slug": "renault_megane_ii_k9k_hybrid_kline_obd_kwp_on_can_abs_500f",
+      "title": "Renault Mégane II 1.5 dCi K9K — Arquitetura Híbrida (OBD em K-Line + Módulos OEM em KWP2000-on-CAN e UDS), Diagnóstico do ABS Bosch 8.0 e Auditoria Hexadecimal de Revisão no Painel",
+      "vehicle": {
+        "brand": "Renault",
+        "model": "Mégane II (X84) 1.5 dCi",
+        "year": 2005,
+        "engine_code": "K9K",
+        "vin_masked": "VF1BMRF0533******",
+        "plate_masked": "CASE-07-ES"
+      },
+      "protocols": ["ISO_14230_4_KWP_FAST", "ISO_15765_4_CAN_11B_500K", "KWP2000_ON_CAN_10C0", "UDS_ISO_14229"],
+      "modules": [
+        {"role": "ECM", "name": "Motor K9K", "tx_id": "7E0", "rx_id": "7E8", "part_number": "8200469752", "protocol": "KWP2000_ON_CAN (10 C0 / 21 80 / 17 FF 00) + K-Line OBD"},
+        {"role": "ABS", "name": "ABS Bosch 8.0", "tx_id": "740", "rx_id": "760", "part_number": "7701059250", "protocol": "KWP2000_ON_CAN"},
+        {"role": "EPS", "name": "Direção Elétrica EPS", "tx_id": "742", "rx_id": "762", "part_number": "8200246631", "protocol": "KWP2000_ON_CAN"},
+        {"role": "IPC", "name": "Painel TDB_X84", "tx_id": "743", "rx_id": "763", "part_number": "8200399695", "protocol": "KWP2000_ON_CAN"},
+        {"role": "BCM", "name": "UCH Carroceria", "tx_id": "745", "rx_id": "765", "part_number": "8200351182", "protocol": "KWP2000_ON_CAN"},
+        {"role": "SRS", "name": "Airbag SRS", "tx_id": "752", "rx_id": "772", "part_number": "7701069906", "protocol": "UDS (19 02 FF)"}
+      ],
+      "symptoms": [
+        "Luz 'SERVICE' acesa no painel de instrumentos TDB_X84, mas diagnóstico OBD-II via K-Line no motor K9K acusa 0 falhas"
+      ],
+      "dtcs": [
+        {"code": "C100F", "raw_kwp": "500F", "module": "ABS", "status": "0xED (Ativo)", "is_root": true, "description": "Falha no módulo ABS Bosch 8.0 responsável por acender a luz SERVICE no painel"}
+      ],
+      "pids_and_dids": [
+        {"type": "KWP_CAN_BLOCK", "id": "2180", "module": "ALL_RENAULT", "name": "Identificação OEM Renault (Part Number 10 dígitos)", "observed_value": "ECM=8200469752, ABS=7701059250, EPS=8200246631, IPC=8200399695, UCH=8200351182, SRS=7701069906", "reference_value": "Leitura em sessão 10 C0"},
+        {"type": "KWP_CAN_BLOCK", "id": "2111", "module": "IPC", "name": "Teto de Revisão Configurado no Painel (743->763)", "observed_value": "1E 0C (30.000 km / 12 meses)", "reference_value": "Configuração de fábrica"},
+        {"type": "KWP_CAN_BLOCK", "id": "2112", "module": "IPC", "name": "Autonomia Restante para Revisão (743->763)", "observed_value": "37 B8 (14.264 km restantes) e 00 97 (151 dias restantes)", "reference_value": "> 0 km / > 0 dias"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "Luz SERVICE acesa no painel, mas consulta OBD padrão na K-Line (ATSP5) retorna 0 DTCs no motor."
+        ],
+        "evidences": [
+          "Comutação para CAN 500 kbps (ATSP6) com mapeamento Renault (RX = TX + 0x20) e sessão KWP2000-on-CAN (10 C0 + 17 FF 00) revelou todos os 6 módulos originais.",
+          "Módulo ABS Bosch 8.0 (740 -> 760, peça 7701059250) apresentou o DTC ativo 500F (C100F, status 0xED).",
+          "Blocos 21 11 e 21 12 no painel (743 -> 763) confirmaram 14.264 km (0x37B8) e 151 dias (0x0097) restantes para revisão, descartando aviso de manutenção vencida."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Aviso de revisão vencida no painel ou falha no motor K9K.",
+          "H2 (Confirmada): Falha ativa 500F (C100F, status 0xED) no módulo ABS Bosch 8.0 (740 -> 760) na rede CAN 500 kbps."
+        ],
+        "discriminatory_tests": [
+          "Varredura híbrida K-Line (ATSP5) + CAN 500k (ATSP6) com sessão KWP 10 C0 (17 FF 00) nos nós 740..745 e UDS (19 02 FF) em 752, além da auditoria hexadecimal dos blocos 21 11 e 21 12 no painel 743."
+        ],
+        "confirmations": [
+          "Identificação determinística do DTC 500F (0xED) no ABS 740->760 e comprovação de que restam 14.264 km / 151 dias no contador de serviço do painel."
+        ],
+        "conclusion": "A luz SERVICE do Mégane II X84 estava acesa devido ao DTC ativo 500F (C100F) no ABS Bosch 8.0 (acessível apenas via KWP2000-on-CAN em 740->760, invisível no OBD K-Line)."
+      },
+      "procedure": "1. Em veículos Renault X84/geração híbrida, não se limitar à K-Line (ATSP5). 2. Comutar para ATSP6 (CAN 500k), endereçar 740->760 (ABS), 742->762 (EPS), 743->763 (IPC), 745->765 (UCH) com sessão 10 C0, identificação 21 80 e leitura de falhas 17 FF 00, e 752->772 (Airbag) com 19 02 FF."
+    },
+    {
+      "case_id": "CASE-008",
+      "slug": "bmw_e46_m54_ms43_alpha_n_maf_p0102_pin7_vs_pin8_kline",
+      "title": "BMW E46 Cabrio 2.5/3.0 M54 (DME Siemens MS43) — Estratégia de Emergência Alpha-N sob Falha de MAF (P0102) e Topologia Física K-Line Pino 7 vs. Pino 8",
+      "vehicle": {
+        "brand": "BMW",
+        "model": "Série 3 E46 Cabrio (Motor M54 6-Cil)",
+        "year": 2003,
+        "engine_code": "M54",
+        "vin_masked": "WBABS31000J******",
+        "plate_masked": "CASE-08-ES"
+      },
+      "protocols": ["ISO_9141_2_5BAUD", "DS2_KLINE_PIN8_MUX"],
+      "modules": [
+        {"role": "DME", "name": "Siemens MS43", "obd_pin": 7, "target_addr": "0x12", "calibrations": ["7530854", "7531979"]},
+        {"role": "EGS", "name": "Transmissão Automática EGS", "obd_pin": 7, "target_addr": "0x32"},
+        {"role": "DSC", "name": "ABS / DSC", "obd_pin": 8, "target_addr": "0x29"},
+        {"role": "SRS", "name": "Airbag MRS", "obd_pin": 8, "target_addr": "0x44"},
+        {"role": "BCM", "name": "Carroceria / Capota GM5", "obd_pin": 8, "target_addr": "0x00"},
+        {"role": "IPC", "name": "Painel IKE", "obd_pin": 8, "target_addr": "0x80"}
+      ],
+      "symptoms": [
+        "Luz de injeção acesa com códigos P0102 e P1620",
+        "Carga calculada (PID 0104) e LTFT (PIDs 0107/0109) reportam 0.0% fixos",
+        "Módulos de carroceria/ABS/Airbag não respondem no Pino 7 padrão"
+      ],
+      "dtcs": [
+        {"code": "P0102", "module": "DME", "status": "ACTIVE", "is_root": true, "description": "Circuito do Sensor de Massa de Ar (MAF) — Entrada Baixa (0.00 g/s)"},
+        {"code": "P1620", "module": "DME", "status": "ACTIVE", "is_root": true, "description": "Circuito de Controle do Termostato Mapeado (aquecedor da cera aberto)"}
+      ],
+      "pids_and_dids": [
+        {"type": "OBD_PID", "id": "0110", "module": "DME", "name": "MAF Fluxo de Ar", "observed_value": "0.00 g/s fixo", "reference_value": "3.5 a 5.5 g/s em marcha lenta M54"},
+        {"type": "OBD_PID", "id": "0104", "module": "DME", "name": "Carga Calculada do Motor", "observed_value": "0.0% (travada pela estratégia Alpha-N)", "reference_value": "15% a 25% em lenta"},
+        {"type": "OBD_PID", "id": "0106_0108", "module": "DME", "name": "STFT Bancos 1 e 2 em Alpha-N", "observed_value": "-3.91% a -6.25% (enriquecimento de segurança Alpha-N corrigido pelas sondas)", "reference_value": "-5% a +5%"},
+        {"type": "OBD_PID", "id": "0107_0109", "module": "DME", "name": "LTFT Bancos 1 e 2", "observed_value": "0.0% / 0.0% (aprendizado congelado sob P0102)", "reference_value": "Ativo apenas com MAF íntegro"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "DME Siemens MS43 apresenta P0102 e P1620, com MAF em 0.00 g/s, Carga Calculada em 0.0% e LTFT congelado em 0.0%."
+        ],
+        "evidences": [
+          "Leitura dos STFTs dos Bancos 1 e 2 (PIDs 0106 e 0108) mostra correção ativa entre -3.91% e -6.25%, comprovando que as sondas lambda estão operacionais e tirando o excesso da mistura de segurança da tabela substitutiva Alpha-N (RPM x TPS).",
+          "Topologia física do conector OBD-II E46 verificada: Pino 7 acessa exclusivamente DME (0x12) e EGS (0x32); DSC (0x29), MRS (0x44), GM5 (0x00) e IKE (0x80) residem fisicamente no Pino 8."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Falha nas sondas lambda ou travamento da ECU por LTFT=0.0%.",
+          "H2 (Confirmada): Operação em estratégia substitutiva Alpha-N provocada por circuito aberto/ausência de sinal do MAF (P0102 = 0.00 g/s), além de resistência do termostato mapeado aberta (P1620)."
+        ],
+        "discriminatory_tests": [
+          "Inspeção da resposta dinâmica dos STFTs (0106/0108) diante de LTFT=0% e MAF=0.00 g/s, mais verificação de alimentação de 12V/5V/GND no conector do MAF e resistência do aquecedor do termostato."
+        ],
+        "confirmations": [
+          "Comportamento determinístico da Siemens MS43 confirmado pelas calibrações 7530854 / 7531979."
+        ],
+        "conclusion": "A DME Siemens MS43 está operando em modo de emergência Alpha-N devido ao sinal 0.00 g/s do MAF (P0102) e possui aquecedor do termostato mapeado aberto (P1620). Para acessar DSC/Airbag/GM5/IKE no Pino 8, deve-se usar VCI multiplexada (Launch DBScar VII comando 60 1E pino 8) ou ponte física Pino 7+8."
+      },
+      "procedure": "1. Conectar via ISO 9141-2 (ATSP3) no Pino 7 para DME/EGS. 2. Verificar P0102 (0110 = 0.00 g/s) e resposta das sondas nos STFTs (0106/0108). 3. Para módulos de chassi/carroceria no Pino 8, usar Launch DBScar VII (select_multi_io_pins pino 8 -> IO 3) ou adaptador K+DCAN com chave 7-8."
+    },
+    {
+      "case_id": "CASE-009",
+      "slug": "vw_crafter_20_tdi_2020_p00af_vnt_pid_010b_255kpa_saturation_trap",
+      "title": "Volkswagen Crafter 2.0 TDI 2020 — Diagnóstico do DTC P00AF / UDS 004018 (Geometria Variável VNT) e Armadilha do Teto de 1 Byte (255 kPa) no PID Padrão 01 0B",
+      "vehicle": {
+        "brand": "Volkswagen",
+        "model": "Crafter 2.0 TDI",
+        "year": 2020,
+        "engine_code": "2.0 TDI EA288",
+        "vin_masked": "WV3ZZZSZZL9******",
+        "plate_masked": "CASE-09-ES",
+        "odometer_km": 345009
+      },
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "UDS_ISO_14229", "OBD2_MODE_01_02"],
+      "modules": [
+        {"role": "ECM", "name": "Motor 2.0 TDI EV_ECM20TDI03004L906056AS", "tx_id": "7E0", "rx_id": "7E8", "part_number": "04L906056AS", "sw_version": "6411", "hw_version": "H01"},
+        {"role": "IPC", "name": "Painel de Instrumentos 17-IPC", "tx_id": "714", "rx_id": "77E"}
+      ],
+      "symptoms": [
+        "Luz de injeção (MIL ON) e entrada em limp mode sob carga elevada em rodovia (73 km/h, 2187 RPM, 98.4% de carga)"
+      ],
+      "dtcs": [
+        {"code": "P00AF", "uds_code": "004018", "module": "ECM", "status": "0xA8 (MIL ON Ativo)", "is_root": true, "description": "Desempenho do Módulo 'A' de Controle de Pressão do Turbo — Geometria Variável VNT / Atuador G581"}
+      ],
+      "pids_and_dids": [
+        {"type": "FREEZE_FRAME", "id": "020B_0210_0223", "module": "ECM", "name": "Freeze Frame P00AF", "observed_value": "Carga 98.4% | 73 km/h | 2187 RPM | MAP (010B) = 255 kPa (saturado) | MAF = 129.93 g/s | Rail = 1676 bar", "reference_value": "Atuador VNT deve acompanhar alvo sem travamento"},
+        {"type": "OBD_PID", "id": "010B", "module": "ECM", "name": "MAP Padrão 8-bit (Armadilha de Saturação)", "observed_value": "255 kPa (teto máximo de 1 byte atingido a +1.64 bar de boost)", "reference_value": "Satura em 255 kPa; não enxerga overboost > 255 kPa"},
+        {"type": "OBD_PID", "id": "0170", "module": "ECM", "name": "Boost Pressure Control 16-bit", "observed_value": "Leitura real acima de 255 kPa sem recorte de 8 bits", "reference_value": "Deve seguir Boost Comandado sem overshoot"},
+        {"type": "UDS_DID", "id": "2220BD", "module": "ECM", "name": "Tensão mV do Sensor de Posição G581 da Cápsula VNT", "observed_value": "Desvio/travamento mecânico das aletas sob carga aos 345.009 km", "reference_value": "Transição suave sem degraus"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "DTC P00AF (UDS 004018, status 0xA8 MIL ON) gravado a 2187 RPM, 98.4% de carga e 73 km/h, com MAP (010B) exibindo exatamente 255 kPa."
+        ],
+        "evidences": [
+          "O PID padrão 01 0B possui apenas 1 byte unsigned (0..255 kPa). Com pressão barométrica de 91 kPa, qualquer boost relativo acima de +1.64 bar achata a leitura em 255 kPa, ocultando picos de overboost.",
+          "Cruzamento com PID 01 70 (16-bit Boost Control) e DID UDS 22 20 BD (tensão mV do sensor de posição G581 da cápsula VNT) revelou travamento mecânico da geometria variável por carbonização aos 345.009 km."
+        ],
+        "hypotheses": [
+          "H1 (Descartada): Leitura real estabilizada em 255 kPa sem overboost.",
+          "H2 (Confirmada): Saturação numérica de 8 bits no PID 010B (255 kPa) mascarando pico de pressão e travamento mecânico das aletas VNT / cápsula G581 aos 345.009 km."
+        ],
+        "discriminatory_tests": [
+          "Substituição da leitura 8-bit (PID 010B) pela leitura combinada de 16-bit (PID 0170) + posição em milivolts do sensor G581 da geometria variável (DID 22 20 BD)."
+        ],
+        "confirmations": [
+          "Identificação do travamento da geometria variável VNT / atuador G581 sob alta carga."
+        ],
+        "conclusion": "Travamento por carbonização da geometria variável VNT / atuador G581 aos 345.009 km (P00AF / 004018). Regra pericial obrigatória: sempre que o PID 010B atingir 255 kPa em motores VAG 2.0 TDI (04L906056xx), acionar automaticamente o alerta de saturação de 8 bits e consultar PID 0170 + DID 22 20 BD."
+      },
+      "procedure": "1. Detectar se PID 010B == 255 kPa. 2. Emitir alerta de saturação de 1 byte (255 kPa). 3. Requisitar PID 0170 (16-bit) e DID UDS 22 20 BD (posição mV G581) para medir a excursão real da geometria variável VNT."
+    },
+    {
+      "case_id": "CASE-010",
+      "slug": "vw_multivan_t5_25_tdi_launch_dbscar_vii_multiplexer_5baud_kwp2000",
+      "title": "VW Multivan T5 2.5 TDI & Engenharia Reversa da VCI Multiplexada Launch DBScar VII — Comutação Física de Matriz de Pinos (60 1E) e 5-Baud Init K-Line (60 09)",
+      "vehicle": {
+        "brand": "Volkswagen",
+        "model": "Multivan T5 2.5 TDI",
+        "year": 2006,
+        "engine_code": "2.5 TDI R5",
+        "vin_masked": "WV2ZZZ7HZ6H******",
+        "plate_masked": "CASE-10-ES"
+      },
+      "protocols": ["LAUNCH_DBSCAR7_55AA_BINARY", "ISO_14230_4_KWP_5BAUD", "VAG_KWP2000_KEYWORDS_EF8F"],
+      "modules": [
+        {"role": "ECM", "name": "Motor 2.5 TDI R5 (Endereço VAG 0x01)", "obd_pin": 7, "launch_io_line": 2, "target_addr": "0x01", "kwp_keywords": "EF 8F"}
+      ],
+      "symptoms": [
+        "Necessidade de comutação física de matriz de relés/transistores multipinos OBD-II e inicialização 5-Baud determinística para módulos VAG K-Line na Multivan T5"
+      ],
+      "dtcs": [],
+      "pids_and_dids": [
+        {"type": "DBSCAR_OPCODE", "id": "4001", "module": "VCI", "name": "ReadVoltage (Pino 16 OBD-II em mV uint16 BE)", "observed_value": "11935 mV (11.935 V)", "reference_value": "11500..14500 mV"},
+        {"type": "DBSCAR_OPCODE", "id": "601E", "module": "VCI", "name": "SelectMultiIoLine (Comutação Física de Pinos OBD -> Launch IO)", "observed_value": "Pino 7 -> IO 2 comutado com ACK 0x00", "reference_value": "Status 0x00 (OK)"},
+        {"type": "DBSCAR_OPCODE", "id": "6009", "module": "ECM", "name": "SendAddressCodeGetKeyword (5-Baud Init para Endereço 0x01 Motor)", "observed_value": "00 02 02 EF 8F 2E 9F (Keywords EF 8F = VAG KWP2000 confirmado)", "reference_value": "Keywords EF 8F ou 01 8A"}
+      ],
+      "epistemic_chain": {
+        "observations": [
+          "Interfaces ELM327 simples não possuem matriz de comutação física para pinos K-Line não-padrão nem controle granular de 5-Baud Init por endereço VAG."
+        ],
+        "evidences": [
+          "Protocolo binário Launch DBScar VII (55 AA F0 F8 / 55 AA F8 F0 com checksum XOR seed 0x08 e 185 opcodes extraídos da libCOMM_ABSTRACT_LAYER.so) validado em campo na Multivan T5 2.5 TDI.",
+          "Opcode 40 01 leu 11.935 mV no Pino 16; Opcode 60 1E comutou a linha IO 2 (Pino 7); Opcode 60 09 01 executou 5-Baud Init no endereço 0x01 e retornou Keywords EF 8F (00 02 02 EF 8F 2E 9F)."
+        ],
+        "hypotheses": [
+          "H1 (Confirmada): A VCI Launch DBScar VII permite controle direto de baixo nível via USB CDC (03EB:2404) e BLE (ISSC UART) para comutação de qualquer pino OBD-II e handshake 5-Baud VAG."
+        ],
+        "discriminatory_tests": [
+          "Execução sequencial dos opcodes 21 05 (GetVersionInfo), 40 01 (ReadVoltage), 60 07 (SetLinkWorkMode), 60 02 (SetEcuBaudrate 10400), 60 1E (SelectMultiIoLine Pino 7 -> IO 2) e 60 09 01 (5-Baud Init Endereço 0x01)."
+        ],
+        "confirmations": [
+          "Retorno determinístico das Keywords EF 8F (protocolo nativo VAG KWP2000) com checksum XOR válido."
+        ],
+        "conclusion": "Integração nativa de baixo nível do Launch DBScar VII validada em veículo real (VW Multivan T5 2.5 TDI), provendo comutação física multipinos OBD-II e inicialização 5-Baud/KWP2000/CAN complementar ao Vgate vLinker MC+ e ao Hantek 1008C."
+      },
+      "procedure": "1. Conectar ao DBScar VII via USB CDC (115200 bps) ou BLE. 2. Ler tensão da bateria com opcode 40 01. 3. Configurar baudrate (60 02) e comutar pino OBD desejado na matriz (60 1E). 4. Executar 5-Baud Init (60 09 <addr>) e validar Keywords retornadas."
+    }
+  ]
+}

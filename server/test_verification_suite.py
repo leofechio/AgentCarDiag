@@ -67,7 +67,46 @@ async def wait_for_esp32_cmd(ws, expected_cmd=None, timeout=3.0):
             return data
     raise TimeoutError(f"Tempo esgotado aguardando comando '{expected_cmd}' no ESP32")
 
+import pytest
+import socket
+import threading
+import uvicorn
+
+
+def _ensure_local_test_server():
+    port_num = int(PORT)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.3)
+        if s.connect_ex(("127.0.0.1", port_num)) == 0:
+            return None, None
+    from app.main import app
+    config = uvicorn.Config(app, host="127.0.0.1", port=port_num, log_level="error")
+    srv = uvicorn.Server(config)
+    th = threading.Thread(target=srv.run, daemon=True)
+    th.start()
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.2)
+            if s.connect_ex(("127.0.0.1", port_num)) == 0:
+                break
+        time.sleep(0.05)
+    return srv, th
+
+
+@pytest.mark.asyncio
 async def test_all():
+    srv, th = _ensure_local_test_server()
+    try:
+        await _run_test_all_body()
+    finally:
+        if srv is not None:
+            srv.should_exit = True
+            if th is not None:
+                th.join(timeout=3.0)
+
+
+async def _run_test_all_body():
     print("\n\033[1m====================================================\033[0m")
     print("\033[1m       AgentCarDiag — Test & Verification Suite     \033[0m")
     print("\033[1m====================================================\033[0m\n")

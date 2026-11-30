@@ -46,7 +46,7 @@ async def ingest_telemetry(payload: TelemetryPayload):
     clean_serial = payload.device_id.strip().lower()
     await gateway_manager.register_heartbeat(clean_serial, device_type="fleet_tracker", fw_version=payload.fw_version)
     
-    res = await fleet_engine.process_telemetry(payload.dict())
+    res = await fleet_engine.process_telemetry(payload.model_dump())
     return res
 
 @router.get("/vehicles")

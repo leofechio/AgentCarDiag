@@ -63,3 +63,8 @@ server/app/data/*.db-*
 # Local Workshop / Technician onboarding profile (per-machine setting)
 workshop_profile.json
 
+# Runtime spools, flight logs, and local un-anonymized field dossier (anonymized fixture is in server/app/data/field_cases_knowledge.json)
+server/data/*.jsonl
+server/data/flight_logs/
+CASOS_REAIS_E_INFORMES_DE_CAMPO_PARA_CHATGPT.txt
+

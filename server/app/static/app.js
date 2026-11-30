@@ -162,6 +162,9 @@ function switchTab(name) {
     if (sel && sel.value !== vId) sel.value = vId;
     loadVehicleManualDetails(vId);
   }
+  if (name === 'platform' && typeof initPlatformDashboard === 'function') {
+    initPlatformDashboard();
+  }
   if (name === 'aguiacar') {
     setTimeout(() => {
       if (typeof initFleetMap === 'function') initFleetMap();

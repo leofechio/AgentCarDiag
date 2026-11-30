@@ -28,8 +28,8 @@ class MultiBoxLoginPayload(BaseModel):
     boxes: List[str] = Field(
         ...,
         description="Array exato de 5 posições de caixas para o Multi-Box Honeypot Defense.",
-        min_items=5,
-        max_items=5
+        min_length=5,
+        max_length=5
     )
 
 
