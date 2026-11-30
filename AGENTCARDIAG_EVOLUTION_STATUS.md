@@ -100,7 +100,7 @@ A plataforma foi estruturada em uma arquitetura modular de engenharia diagnósti
 - **Suíte Completa (`./.venv/bin/pytest server/tests server/app/tests server/test_*.py -v`):**
   - Baseline inicial: `108 passed, 5 failed, 5 warnings`
   - Pós-correção de confiabilidade (Etapa 3): `113 passed, 0 failed`
-  - Pós-implementação integral (Etapas 2 a 9): **`125 passed, 0 failed`** (113 testes preexistentes + 12 novos testes abrangentes de engenharia em `test_engineering_platform_v2.py`).
+  - Pós-implementação integral (Etapas 2 a 9): **`126 passed, 0 failed`** (113 testes preexistentes + 13 testes abrangentes de engenharia em `test_engineering_platform_v2.py`).
 
 ---
 
@@ -109,6 +109,7 @@ A plataforma foi estruturada em uma arquitetura modular de engenharia diagnósti
 - **Limitações Físicas Documentadas e Protegidas por Código:**
   - O transceiver K-Line do **Vgate vLinker MC+** opera fisicamente apenas no **Pino 7** (com Pino 15 para L-Line). Qualquer tentativa de leitura K-Line nos pinos `1, 3, 8, 9, 11, 12, 13` via vLinker é sinalizada automaticamente pelo `DeviceManager` e pelo `HallucinationGuard`, recomendando o uso da matriz multipinos do **Launch DBScar VII** (Opcode `60 1E`) ou cabo adaptador físico.
   - Operações de escrita em ECU, codificação, limpeza de DTCs e testes ativos permanecem bloqueadas por padrão pelo `SafetyPolicyGuard` até que o operador forneça autorização explícita.
+  - Os testes automatizados da suíte validam a lógica determinística, persistência, WebSockets e emulação de hardware em loopback; testes físicos em veículo real dependem da conexão física Bluetooth/USB dos equipamentos de campo (`vLinker MC+`, `Launch DBScar VII`, `Hantek 1008C`, `ESP32-S3`).
 - **Próximas Tarefas Recomendadas:**
   - Expandir a captura sincronizada automática entre `vlinker_diag.py` e `hantek_live_server.py` em campo para anexar automaticamente bursts `.json` do Hantek 1008C aos marcadores `AUTO_ANOMALY` do Flight Recorder.
 
@@ -118,3 +119,5 @@ A plataforma foi estruturada em uma arquitetura modular de engenharia diagnósti
 
 - **Baseline Inicial:** `f4285f0` — `feat(onboarding): add first-run workshop_setup.py profile and keep Leonardo Fechio credit exclusively in PDF footer without top repetition`
 - **Evolução Integral da Plataforma (Etapas 1 a 10):** `ae8fd03` — `feat(platform): evolve AgentCarDiag into integrated epistemic automotive engineering platform (Etapas 1-10)`
+- **Registro de Checkpoint:** `9d6c5a2` — `docs(status): record checkpoint commit reference in AGENTCARDIAG_EVOLUTION_STATUS.md`
+- **Anonimização de Identificadores e Remoção de `git reset --hard`:** `34690da` — `fix(security): remove git reset --hard from sync docs and anonymize hardware MACs/serials/VINs before publication`
