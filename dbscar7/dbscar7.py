@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import socket
 import time
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
@@ -670,12 +671,22 @@ class DBScarVII:
         resp = self.send_command(b"\x21\x05", raise_on_timeout=True)
         assert resp is not None
         strings = _extract_length_prefixed_strings(resp.data)
+        payload_len = int.from_bytes(resp.raw[4:6], "big")
+        handler_mode = (
+            "ACTIVE_DIAG_FIRMWARE (0x002A)"
+            if payload_len == 0x002A
+            else "COLD_BOOT_SUPERVISOR (0x002D)"
+            if payload_len == 0x002D
+            else f"OTHER (0x{payload_len:04X})"
+        )
         fw = {
             "versions": strings,
             "bootloader": strings[0] if len(strings) > 0 else None,
             "firmware": strings[1] if len(strings) > 1 else None,
             "app": strings[2] if len(strings) > 2 else None,
             "hardware": strings[3] if len(strings) > 3 else None,
+            "payload_len": payload_len,
+            "handler_mode": handler_mode,
             "raw_hex": resp.raw.hex(" ").upper(),
             "checksum_ok": resp.checksum_ok,
         }
@@ -999,3 +1010,84 @@ class DBScarVIIBLE:
     async def read_voltage_mv(self) -> Optional[int]:
         resp = await self.send_command(b"\x27\x01", b"\x40\x01", raise_on_vci_error=True)
         return parse_voltage_mv(resp)
+
+
+# ─── Bluetooth Classic RFCOMM SPP Client (Linux Native Channel 1, Zero Pairing)
+
+class RFCOMMSerialAdapter:
+    """Wraps a Python AF_BLUETOOTH/BTPROTO_RFCOMM socket to satisfy SerialLike."""
+
+    def __init__(self, mac: str, channel: int = 1, timeout: float = 3.0) -> None:
+        self.mac = mac
+        self.channel = channel
+        self.timeout = timeout
+        self.dtr = True
+        self.rts = True
+        self._sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        self._sock.settimeout(timeout)
+        self._sock.connect((mac, channel))
+        self.is_open = True
+
+    @property
+    def in_waiting(self) -> int:
+        return 0
+
+    def write(self, data: bytes) -> int:
+        self._sock.sendall(data)
+        return len(data)
+
+    def flush(self) -> None:
+        pass
+
+    def read(self, size: int = 1) -> bytes:
+        try:
+            self._sock.settimeout(0.05)
+            return self._sock.recv(max(size, 512))
+        except socket.timeout:
+            return b""
+
+    def reset_input_buffer(self) -> None:
+        try:
+            self._sock.settimeout(0.01)
+            while True:
+                chunk = self._sock.recv(512)
+                if not chunk:
+                    break
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        self.is_open = False
+        try:
+            self._sock.close()
+        except Exception:
+            pass
+
+
+class DBScarVIIRFCOMM(DBScarVII):
+    """Bluetooth Classic SPP (RFCOMM Channel 1) client for Launch DBScar VII on Linux."""
+
+    def __init__(
+        self,
+        mac: Optional[str] = None,
+        channel: int = 1,
+        timeout: float = 2.0,
+        strict_checksum: bool = True,
+        read_only: bool = True,
+    ) -> None:
+        cfg = load_ble_config()
+        self.mac = mac or cfg.get("mac", DBSCAR_BLE_MAC)
+        self.channel = channel
+
+        def _rfcomm_factory(**_kw: Any) -> RFCOMMSerialAdapter:
+            return RFCOMMSerialAdapter(self.mac, channel=self.channel, timeout=max(3.0, timeout))
+
+        super().__init__(
+            port=f"bt://{self.mac}:ch{self.channel}",
+            baudrate=115200,
+            timeout=timeout,
+            serial_factory=_rfcomm_factory,
+            strict_checksum=strict_checksum,
+            read_only=read_only,
+        )
+

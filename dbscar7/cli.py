@@ -19,6 +19,7 @@ from dbscar7.dbscar7 import (  # noqa: E402
     DBScarError,
     DBScarVII,
     DBScarVIIBLE,
+    DBScarVIIRFCOMM,
     decode_obd2_dtcs,
     decode_vin_bytes,
     find_dbscar_port,
@@ -51,11 +52,12 @@ async def run_ble(mac: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Launch DBScar VII USB/BLE Diagnostic Tool (AgentCarDiag)")
+    parser = argparse.ArgumentParser(description="Launch DBScar VII USB/RFCOMM/BLE Diagnostic Tool (AgentCarDiag)")
     parser.add_argument("--detect", action="store_true", help="Detect connected DBScar VII USB interfaces")
     parser.add_argument("--handshake", action="store_true", help="Run full non-destructive handshake & save evidence JSON")
+    parser.add_argument("--rfcomm", action="store_true", help="Connect via Bluetooth Classic SPP RFCOMM Ch 1 (Linux native, zero pairing)")
     parser.add_argument("--ble", action="store_true", help="Connect via Bluetooth LE (requires 12V OBD-II power)")
-    parser.add_argument("--mac", default=DBSCAR_BLE_MAC, help=f"BLE MAC address (default: {DBSCAR_BLE_MAC})")
+    parser.add_argument("--mac", default=DBSCAR_BLE_MAC, help=f"Bluetooth MAC address (default: {DBSCAR_BLE_MAC})")
     parser.add_argument("--port", help="Serial port (default: auto-detect VID_03EB&PID_2404)")
     parser.add_argument("--voltage", action="store_true", help="Read OBD-II Pin 16 battery voltage (27 01 40 01)")
     parser.add_argument("--pin", type=int, help="Select OBD-II multiplexed pin via 60 1E (e.g. 7, 8, 1, 3)")
@@ -72,25 +74,29 @@ def main() -> int:
     if args.detect:
         devices = list_dbscar_usb_devices()
         if args.json:
-            print(json.dumps({"usb_devices": devices, "ble_mac_configured": args.mac}, indent=2))
+            print(json.dumps({"usb_devices": devices, "bt_mac_configured": args.mac}, indent=2))
         else:
             if devices:
                 for dev in devices:
                     print(f"FOUND USB DBScar VII: {dev['port']} ({dev['vid']}:{dev['pid']}) {dev['manufacturer']} / {dev['product']}")
             else:
-                print("No DBScar VII USB CDC device detected (VID 0x03EB / PID 0x2404).")
+                print(f"No DBScar VII USB CDC device detected. Use --rfcomm to connect via Bluetooth SPP ({args.mac} ch 1).")
         return 0 if devices else 1
 
     if args.ble:
         return asyncio.run(run_ble(args.mac))
 
-    port = args.port or find_dbscar_port()
-    if not port:
-        print("DBScar VII not detected. Check USB connection (VID 0x03EB / PID 0x2404).")
-        return 1
+    if args.rfcomm:
+        vci_ctx = DBScarVIIRFCOMM(mac=args.mac, channel=1, read_only=True)
+    else:
+        port = args.port or find_dbscar_port()
+        if not port:
+            print(f"DBScar VII USB not detected. Tip: use --rfcomm to connect via Bluetooth SPP ({args.mac} ch 1).")
+            return 1
+        vci_ctx = DBScarVII(port=port, read_only=True)
 
     try:
-        with DBScarVII(port=port, read_only=True) as vci:
+        with vci_ctx as vci:
             if args.handshake:
                 result = vci.initialize()
                 ev_path = vci.save_evidence_log()
