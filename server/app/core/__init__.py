@@ -23,6 +23,14 @@ from app.core.diagnostic_engine import epistemic_diagnostic_engine, EpistemicDia
 from app.core.flight_recorder import flight_recorder, AdaptiveFlightRecorder, TemporalSyncEngine
 from app.core.ai_orchestrator import ai_orchestrator, HybridAIOrchestrator, HallucinationGuard
 from app.core.health_monitor import health_monitor, session_manager, HealthMonitor, SessionManagerFacade
+from app.core.vci_manager import (
+    vci_manager,
+    VCIManager,
+    BaseVCIAdapter,
+    DBScarVIIVCIAdapter,
+    VLinkerVCIAdapter,
+    ESP32ScannerVCIAdapter,
+)
 
 __all__ = [
     "event_bus",
@@ -51,4 +59,10 @@ __all__ = [
     "session_manager",
     "HealthMonitor",
     "SessionManagerFacade",
+    "vci_manager",
+    "VCIManager",
+    "BaseVCIAdapter",
+    "DBScarVIIVCIAdapter",
+    "VLinkerVCIAdapter",
+    "ESP32ScannerVCIAdapter",
 ]

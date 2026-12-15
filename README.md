@@ -59,14 +59,25 @@ Conecta diretamente via Python `bleak` (sem precisar parear no Bluetooth Clássi
   - [`full_vehicle_scan.py`](full_vehicle_scan.py): Varredura cirúrgica multi-módulos CAN e K-Line (`--profile powertrain | vag_porsche | mercedes_w910 | ford | renault_psa | vag_b6_kline | bmw_e46_kline`).
   - [`flight_recorder_3min.py`](flight_recorder_3min.py): Gravador de Caixa-Preta em movimento com gatilho Stand-by (`RPM > 100`), parada limpa por `stop_rec.flag` e gravação simultânea em `.jsonl` e na tabela `obd_metrics` do `server/data/cardiag.db`.
 
-### B. VCI Multiplexada Avançada — Launch DBScar VII (FW `V20.61`)
+### B. VCI Multiplexada Avançada — Launch DBScar VII (FW `V20.61`) & Abstração Unificada VCI
 Usada quando é necessário multiplexar pinos OBD-II (K-Line fora do pino 7), KWP1281 ou CAN FD:
 - **USB Serial CDC:** `VID_03EB&PID_2404` @ `115200 bps`
-- **Bluetooth LE (ISSC Transparent UART):** Configurado em [`dbscar7/dbscar7_ble_config.json`](dbscar7/dbscar7_ble_config.json) (`49535343-fe7d-4ae5-8fa9-9fafd205e455`)
-- **Scripts Prontos em [`dbscar7/`](dbscar7/):**
-  - [`dbscar7/dbscar7.py`](dbscar7/dbscar7.py): Classes `DBScarVII` (USB) e `DBScarVIIBLE` (BLE), protocolo binário `55 AA F0 F8`, `select_multi_io_pins` (`60 1E`), `set_ecu_baudrate` (`60 02`), 5-baud init (`60 09 <addr>`), `read_voltage` (`40 01`).
-  - [`dbscar7/cli.py`](dbscar7/cli.py): CLI rápido (`--ble`, `--port`, `--baud`, `--kline`, `--raw`).
-  - [`dbscar7/OPCODES.md`](dbscar7/OPCODES.md): Tabela completa dos 185 opcodes extraídos da `libCOMM_ABSTRACT_LAYER.so`.
+- **Bluetooth LE (ISSC Transparent UART):** Configurado em [`dbscar7/dbscar7_ble_config.json`](dbscar7/dbscar7_ble_config.json) (`49535343-fe7d-4ae5-8fa9-9fafd205e455`, com suporte Linux BlueZ `Bearer.LE1`)
+- **Scripts & API Unificada:**
+  - [`dbscar7/dbscar7.py`](dbscar7/dbscar7.py) & [`dbscar7/cli.py`](dbscar7/cli.py): `--detect`, `--handshake`, `--voltage`, `--pin`, `--kline-5baud`, `--read-pid`, `--read-vin`, `--read-dtcs`, matriz `OBD_PIN_TO_LAUNCH_IO` (`60 1E`).
+  - [`server/app/core/vci_manager.py`](server/app/core/vci_manager.py): Abstração única `BaseVCIAdapter` / `VCIManager` para alternar automaticamente ou manualmente entre **DBScar VII**, **Vgate vLinker MC+** e **ESP32-S3** (`/api/platform/vci/*`).
+  - [`docs/DBSCAR7_INTEGRATION_GUIDE.md`](docs/DBSCAR7_INTEGRATION_GUIDE.md): Guia completo de conexão, inicialização, segurança e evidências.
+
+### B2. Skill Oficial de Oficina Antigravity & Catálogo Multi-Marcas de PIDs/DIDs
+Este repositório já funciona diretamente como uma **Skill oficial de oficina** descoberta automaticamente em [`.agents/skills/agentcardiag-workshop/SKILL.md`](.agents/skills/agentcardiag-workshop/SKILL.md):
+- **Check-up instantâneo de bancada/oficina:** `python3 .agents/skills/agentcardiag-workshop/scripts/workshop_doctor.py`
+- **Consulta rápida de PIDs, UDS DIDs, blocos KWP2000, CAN TX/RX e pinos do multiplexador (`60 1E`):**
+  ```bash
+  python3 .agents/skills/agentcardiag-workshop/scripts/pid_lookup.py --brand vw
+  python3 .agents/skills/agentcardiag-workshop/scripts/pid_lookup.py --search dpf
+  python3 .agents/skills/agentcardiag-workshop/scripts/pid_lookup.py --mux-pin 8
+  ```
+- **Tabelas prontas:** [`PID_CATALOG_BY_BRAND.md`](.agents/skills/agentcardiag-workshop/references/PID_CATALOG_BY_BRAND.md) & [`server/app/data/brand_pids_catalog.json`](server/app/data/brand_pids_catalog.json).
 
 ### C. Osciloscópio Automotivo de 8 Canais — Hantek 1008C (`USB 0783:5725` / `YDJ-2088`) & Mini-Tela Gráfica Ao Vivo no Chat (Com Suporte Opcional ao Programa Hantek Padrão `Scope.exe`)
 Captura física 100% real (zero simulação) de sinais analógicos e PWM (CKP/CMP, Injetores, Ignição, Bomba de Alta HPFP, MAF/MAP, Sonda Lambda, Compressão Relativa, Ripple do Alternador, Rede CAN física):

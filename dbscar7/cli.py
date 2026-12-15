@@ -1,83 +1,194 @@
-"""CLI for inspecting and testing Launch DBScar VII over USB and Bluetooth LE."""
+"""CLI for inspecting, initializing, and testing Launch DBScar VII over USB and BLE."""
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
+from pathlib import Path
 import sys
 
-from dbscar7 import DBSCAR_BLE_MAC, DBScarVII, DBScarVIIBLE, find_dbscar_port
+# Support both `python3 dbscar7/cli.py` and `python3 -m dbscar7.cli`
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from dbscar7.dbscar7 import (  # noqa: E402
+    DBSCAR_BLE_MAC,
+    DBScarAuthRequiredError,
+    DBScarError,
+    DBScarVII,
+    DBScarVIIBLE,
+    decode_obd2_dtcs,
+    decode_vin_bytes,
+    find_dbscar_port,
+    list_dbscar_usb_devices,
+    parse_voltage_mv,
+)
 
 
 async def run_ble(mac: str) -> int:
-    async with DBScarVIIBLE(mac=mac) as vci:
-        info = await vci.get_adapter_info()
-        fw = await vci.get_firmware_versions()
-        mv = await vci.read_voltage_mv()
-        print(f"Connected via BLE to DBScar VII ({mac})")
-        print(f"Serial Number : {info['serial_number']}")
-        print(f"Chip ID       : {info['chip_id']}")
-        print(f"Versions      : {', '.join(fw['versions'])}")
-        print(f"OBD Voltage   : {mv / 1000:.2f} V ({mv} mV)" if mv is not None else "OBD Voltage   : N/A")
-        print(f"Checksums OK  : {info['checksum_ok'] and fw['checksum_ok']}")
-    return 0
+    try:
+        async with DBScarVIIBLE(mac=mac) as vci:
+            mode = await vci.get_work_mode()
+            info = await vci.get_adapter_info()
+            fw = await vci.get_firmware_versions()
+            print(f"Connected via BLE to DBScar VII ({mac})")
+            print(f"Serial Number : {info['serial_number']}")
+            print(f"Chip ID       : {info['chip_id']}")
+            print(f"Versions      : {', '.join(fw['versions'])}")
+            print(f"Work Mode     : {mode['mode_hex']} (authenticated={mode['authenticated_session_active']})")
+            try:
+                mv = await vci.read_voltage_mv()
+                print(f"OBD Voltage   : {mv / 1000:.2f} V ({mv} mV)" if mv is not None else "OBD Voltage   : N/A")
+            except DBScarAuthRequiredError as exc:
+                print(f"Bus Status    : {exc}")
+            print(f"Checksums OK  : {info['checksum_ok'] and fw['checksum_ok']}")
+        return 0
+    except DBScarError as exc:
+        print(f"BLE Error: {exc}")
+        return 1
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Launch DBScar VII USB/BLE Diagnostic Tool")
-    parser.add_argument("--ble", action="store_true", help="Connect via Bluetooth LE (no pairing needed)")
+    parser = argparse.ArgumentParser(description="Launch DBScar VII USB/BLE Diagnostic Tool (AgentCarDiag)")
+    parser.add_argument("--detect", action="store_true", help="Detect connected DBScar VII USB interfaces")
+    parser.add_argument("--handshake", action="store_true", help="Run full non-destructive handshake & save evidence JSON")
+    parser.add_argument("--ble", action="store_true", help="Connect via Bluetooth LE (requires 12V OBD-II power)")
     parser.add_argument("--mac", default=DBSCAR_BLE_MAC, help=f"BLE MAC address (default: {DBSCAR_BLE_MAC})")
     parser.add_argument("--port", help="Serial port (default: auto-detect VID_03EB&PID_2404)")
-    parser.add_argument("--raw", help="Send custom hex command+data (e.g. '2103' or '2105')")
-    parser.add_argument("--baud", type=int, help="Set ECU K-Line baudrate (e.g. 10400, 9600)")
-    parser.add_argument("--kline", help="Send raw K-Line hex payload wrapped in 27 01 / 61 2F")
+    parser.add_argument("--voltage", action="store_true", help="Read OBD-II Pin 16 battery voltage (27 01 40 01)")
+    parser.add_argument("--pin", type=int, help="Select OBD-II multiplexed pin via 60 1E (e.g. 7, 8, 1, 3)")
+    parser.add_argument("--baud", type=int, help="Set ECU baudrate via 60 02 (e.g. 10400, 500000)")
+    parser.add_argument("--kline-5baud", help="Execute 5-baud K-Line init via 60 09 <hex addr> (e.g. 33 or 01)")
+    parser.add_argument("--kline", help="Send read-only K-Line hex payload via 61 2F")
+    parser.add_argument("--read-pid", help="Read OBD-II Mode 01 PID via ISO 15765 CAN (e.g. 010C, 0105)")
+    parser.add_argument("--read-vin", action="store_true", help="Read vehicle VIN (read-only)")
+    parser.add_argument("--read-dtcs", action="store_true", help="Read stored OBD-II Mode 03 DTCs (read-only)")
+    parser.add_argument("--raw", help="Send read-only Launch hex command+data (e.g. '2101', '2103', '2105')")
+    parser.add_argument("--json", action="store_true", help="Print structured JSON output")
     args = parser.parse_args()
+
+    if args.detect:
+        devices = list_dbscar_usb_devices()
+        if args.json:
+            print(json.dumps({"usb_devices": devices, "ble_mac_configured": args.mac}, indent=2))
+        else:
+            if devices:
+                for dev in devices:
+                    print(f"FOUND USB DBScar VII: {dev['port']} ({dev['vid']}:{dev['pid']}) {dev['manufacturer']} / {dev['product']}")
+            else:
+                print("No DBScar VII USB CDC device detected (VID 0x03EB / PID 0x2404).")
+        return 0 if devices else 1
 
     if args.ble:
         return asyncio.run(run_ble(args.mac))
 
     port = args.port or find_dbscar_port()
     if not port:
-        print("DBScar VII not detected. Check USB connection.")
+        print("DBScar VII not detected. Check USB connection (VID 0x03EB / PID 0x2404).")
         return 1
 
-    with DBScarVII(port=port) as vci:
-        print(f"Connected to DBScar VII on {vci.port_name} @ {vci.baudrate} bps")
+    try:
+        with DBScarVII(port=port, read_only=True) as vci:
+            if args.handshake:
+                result = vci.initialize()
+                ev_path = vci.save_evidence_log()
+                result["evidence_log_path"] = str(ev_path)
+                if args.json:
+                    print(json.dumps(result, indent=2, ensure_ascii=False))
+                else:
+                    print(f"DBScar VII Handshake ({vci.port_name} @ {vci.baudrate} bps)")
+                    print(f"  Serial Number : {result['serial_number']}")
+                    print(f"  Chip ID       : {result['chip_id']}")
+                    print(f"  Versions      : {', '.join(result['firmware_versions'] or [])}")
+                    print(f"  Work Mode     : {result['work_mode']['mode_hex']} (auth={result['work_mode']['authenticated_session_active']})")
+                    print(f"  Bus Ready     : {result['bus_ready']} — {result['bus_status_note']}")
+                    if result["battery_voltage_v"] is not None:
+                        print(f"  OBD Voltage   : {result['battery_voltage_v']:.2f} V ({result['battery_voltage_mv']} mV)")
+                    print(f"  Evidence Log  : {ev_path}")
+                return 0
 
-        if args.baud:
-            resp = vci.set_ecu_baudrate(args.baud)
-            print(f"Set baud {args.baud}:", resp.raw.hex(" ").upper() if resp else "No response")
-            if not args.kline:
+            print(f"Connected to DBScar VII on {vci.port_name} @ {vci.baudrate} bps")
+
+            if args.pin is not None:
+                resp = vci.select_multi_io_pins([args.pin])
+                print(f"Select OBD Pin {args.pin}:", resp.raw.hex(" ").upper() if resp else "No response")
+
+            if args.baud:
+                resp = vci.set_ecu_baudrate(args.baud)
+                print(f"Set baud {args.baud}:", resp.raw.hex(" ").upper() if resp else "No response")
+
+            if args.voltage:
+                resp = vci.read_voltage()
+                mv = parse_voltage_mv(resp)
+                if resp and resp.is_error:
+                    print(f"Voltage Error: {resp.error_message}")
+                    return 2
+                print(f"OBD Voltage: {mv / 1000:.2f} V ({mv} mV)" if mv is not None else "OBD Voltage: N/A")
+                return 0
+
+            if args.kline_5baud:
+                addr = int(args.kline_5baud.replace("0x", ""), 16)
+                res = vci.send_address_code_get_keyword(addr)
+                print(json.dumps(res, indent=2))
+                return 0 if res.get("ok") else 1
+
+            if args.kline:
+                kdata = bytes.fromhex(args.kline.replace(" ", ""))
+                resp = vci.kline_send_recv(kdata)
+                print("K-Line RX:", resp.raw.hex(" ").upper() if resp else "No response")
                 return 0 if resp else 1
 
-        if args.kline:
-            kdata = bytes.fromhex(args.kline.replace(" ", ""))
-            resp = vci.kline_send_recv(kdata)
-            print("K-Line RX:", resp.raw.hex(" ").upper() if resp else "No response")
-            return 0 if resp else 1
+            if args.read_pid:
+                pid_hex = args.read_pid.strip().upper().replace(" ", "")
+                if len(pid_hex) == 2:
+                    pid_hex = "01" + pid_hex
+                resp = vci.iso15765_send_recv(0x7E0, 0x7E8, bytes.fromhex(pid_hex))
+                print(f"PID {pid_hex} RX:", resp.raw.hex(" ").upper() if resp else "No response")
+                return 0 if resp else 1
 
-        if args.raw:
-            raw_bytes = bytes.fromhex(args.raw.replace(" ", ""))
-            if len(raw_bytes) < 2:
-                print("--raw requires at least 2 command bytes (e.g. 2103).")
-                return 2
-            resp = vci.send_command(raw_bytes[:2], raw_bytes[2:])
-            if not resp:
-                print("No response.")
-                return 1
-            print(f"RX cmd={resp.cmd.hex(' ').upper()} checksum_ok={resp.checksum_ok}")
-            print(f"RX data={resp.data.hex(' ').upper()}")
-            print(f"RX raw ={resp.raw.hex(' ').upper()}")
+            if args.read_vin:
+                vin = vci.get_vin_auto()
+                if not vin:
+                    resp = vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x09\x02")
+                    vin = decode_vin_bytes(resp.data) if resp else None
+                print(f"VIN: {vin or 'NOT_AVAILABLE'}")
+                return 0 if vin else 1
+
+            if args.read_dtcs:
+                resp = vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x03")
+                dtcs = decode_obd2_dtcs(resp.data) if resp else []
+                print(f"DTCs ({len(dtcs)}): {dtcs}")
+                return 0
+
+            if args.raw:
+                raw_bytes = bytes.fromhex(args.raw.replace(" ", ""))
+                if len(raw_bytes) < 2:
+                    print("--raw requires at least 2 command bytes (e.g. 2103).")
+                    return 2
+                resp = vci.send_command(raw_bytes[:2], raw_bytes[2:])
+                if not resp:
+                    print("No response.")
+                    return 1
+                print(f"RX cmd={resp.cmd.hex(' ').upper()} checksum_ok={resp.checksum_ok}")
+                print(f"RX data={resp.data.hex(' ').upper()}")
+                print(f"RX raw ={resp.raw.hex(' ').upper()}")
+                if resp.is_error:
+                    print(f"VCI Status: {resp.error_message}")
+                return 0
+
+            # Default summary
+            result = vci.initialize()
+            print(f"Serial Number : {result['serial_number']}")
+            print(f"Chip ID       : {result['chip_id']}")
+            print(f"Versions      : {', '.join(result['firmware_versions'] or [])}")
+            print(f"Work Mode     : {result['work_mode']['mode_hex']} (bus_ready={result['bus_ready']})")
+            print(f"Checksums OK  : {result['checksums_ok']}")
             return 0
-
-        info = vci.get_adapter_info()
-        fw = vci.get_firmware_versions()
-        print(f"Serial Number : {info['serial_number']}")
-        print(f"Chip ID       : {info['chip_id']}")
-        print(f"Versions      : {', '.join(fw['versions'])}")
-        print(f"Checksums OK  : {info['checksum_ok'] and fw['checksum_ok']}")
-
-    return 0
+    except DBScarError as exc:
+        print(f"DBScar VII Error: {exc}")
+        return 1
 
 
 if __name__ == "__main__":

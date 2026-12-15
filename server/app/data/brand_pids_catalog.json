@@ -1,0 +1,330 @@
+{
+  "schema_version": "1.0.0",
+  "source_policy": "Open automotive standards (SAE J1979 / ISO 15031-5, ISO 14229-1 UDS, ISO 14230 KWP2000) + verified AgentCarDiag workshop field diagnostics. Contains zero proprietary OEM/Launch binary dumps.",
+  "standard_obd2_mode01": [
+    {"pid": "0100", "name": "PIDs Supported [01-20]", "bytes": 4, "formula": "bitmask", "unit": "bits", "category": "discovery"},
+    {"pid": "0101", "name": "Monitor Status & MIL + DTC Count", "bytes": 4, "formula": "bit7(A)=MIL, bits0-6(A)=DTC_count", "unit": "flags", "category": "mil"},
+    {"pid": "0104", "name": "Calculated Engine Load", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "engine"},
+    {"pid": "0105", "name": "Engine Coolant Temperature (ECT)", "bytes": 1, "formula": "A - 40", "unit": "°C", "category": "thermal"},
+    {"pid": "0106", "name": "Short Term Fuel Trim Bank 1 (STFT B1)", "bytes": 1, "formula": "(A - 128) * 100 / 128", "unit": "%", "category": "fuel", "trap": ">= +24.2% indicates lean saturation ceiling"},
+    {"pid": "0107", "name": "Long Term Fuel Trim Bank 1 (LTFT B1)", "bytes": 1, "formula": "(A - 128) * 100 / 128", "unit": "%", "category": "fuel"},
+    {"pid": "0108", "name": "Short Term Fuel Trim Bank 2 (STFT B2)", "bytes": 1, "formula": "(A - 128) * 100 / 128", "unit": "%", "category": "fuel"},
+    {"pid": "0109", "name": "Long Term Fuel Trim Bank 2 (LTFT B2)", "bytes": 1, "formula": "(A - 128) * 100 / 128", "unit": "%", "category": "fuel"},
+    {"pid": "010A", "name": "Fuel Pressure (Gauge)", "bytes": 1, "formula": "A * 3", "unit": "kPa", "category": "fuel"},
+    {"pid": "010B", "name": "Intake Manifold Absolute Pressure (MAP)", "bytes": 1, "formula": "A", "unit": "kPa", "category": "turbo_air", "trap": "8-bit ceiling saturates at 255 kPa (~1.64 bar boost). Cross-check with 0170 or UDS VNT DID!"},
+    {"pid": "010C", "name": "Engine RPM", "bytes": 2, "formula": "(256*A + B) / 4", "unit": "RPM", "category": "engine"},
+    {"pid": "010D", "name": "Vehicle Speed", "bytes": 1, "formula": "A", "unit": "km/h", "category": "chassis"},
+    {"pid": "010E", "name": "Timing Advance", "bytes": 1, "formula": "(A / 2) - 64", "unit": "deg BTDC", "category": "ignition"},
+    {"pid": "010F", "name": "Intake Air Temperature (IAT)", "bytes": 1, "formula": "A - 40", "unit": "°C", "category": "turbo_air"},
+    {"pid": "0110", "name": "Mass Air Flow (MAF)", "bytes": 2, "formula": "(256*A + B) / 100", "unit": "g/s", "category": "turbo_air"},
+    {"pid": "0111", "name": "Throttle Position (TPS / TVA)", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "turbo_air"},
+    {"pid": "0114", "name": "O2 Sensor 1 Voltage & STFT", "bytes": 2, "formula": "A / 200 (V), (B-128)*100/128 (%)", "unit": "V / %", "category": "emissions"},
+    {"pid": "0115", "name": "O2 Sensor 2 Voltage & STFT", "bytes": 2, "formula": "A / 200 (V), (B-128)*100/128 (%)", "unit": "V / %", "category": "emissions"},
+    {"pid": "011F", "name": "Run Time Since Engine Start", "bytes": 2, "formula": "256*A + B", "unit": "s", "category": "engine"},
+    {"pid": "0121", "name": "Distance Traveled with MIL On", "bytes": 2, "formula": "256*A + B", "unit": "km", "category": "mil"},
+    {"pid": "0122", "name": "Fuel Rail Pressure (relative to manifold)", "bytes": 2, "formula": "(256*A + B) * 0.079", "unit": "kPa", "category": "fuel"},
+    {"pid": "0123", "name": "Fuel Rail Gauge Pressure (Diesel / GDI HPFP)", "bytes": 2, "formula": "(256*A + B) * 10 kPa (or /10 bar)", "unit": "kPa", "category": "fuel"},
+    {"pid": "012C", "name": "Commanded EGR", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "emissions"},
+    {"pid": "012D", "name": "EGR Error", "bytes": 1, "formula": "(A - 128) * 100 / 128", "unit": "%", "category": "emissions"},
+    {"pid": "012F", "name": "Fuel Tank Level Input", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "fuel"},
+    {"pid": "0131", "name": "Distance Since DTCs Cleared", "bytes": 2, "formula": "256*A + B", "unit": "km", "category": "mil"},
+    {"pid": "0133", "name": "Absolute Barometric Pressure", "bytes": 1, "formula": "A", "unit": "kPa", "category": "turbo_air"},
+    {"pid": "0134", "name": "Wideband O2 Bank 1 Sensor 1 (Lambda & Current)", "bytes": 4, "formula": "Lambda=(256*A+B)*2/65536", "unit": "lambda", "category": "emissions"},
+    {"pid": "013C", "name": "Catalyst / Exhaust Temp Bank 1 Sensor 1", "bytes": 2, "formula": "(256*A + B)/10 - 40", "unit": "°C", "category": "emissions"},
+    {"pid": "0142", "name": "Control Module Voltage (ECU 12V)", "bytes": 2, "formula": "(256*A + B) / 1000", "unit": "V", "category": "electrical"},
+    {"pid": "0143", "name": "Absolute Load Value", "bytes": 2, "formula": "(256*A + B) * 100 / 255", "unit": "%", "category": "engine"},
+    {"pid": "0144", "name": "Commanded Air-Fuel Equivalence Ratio", "bytes": 2, "formula": "(256*A + B) * 2 / 65536", "unit": "lambda", "category": "fuel"},
+    {"pid": "0146", "name": "Ambient Air Temperature", "bytes": 1, "formula": "A - 40", "unit": "°C", "category": "thermal"},
+    {"pid": "0149", "name": "Accelerator Pedal Position D", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "engine"},
+    {"pid": "014A", "name": "Accelerator Pedal Position E", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "engine"},
+    {"pid": "014C", "name": "Commanded Throttle Actuator", "bytes": 1, "formula": "A * 100 / 255", "unit": "%", "category": "turbo_air"},
+    {"pid": "015C", "name": "Engine Oil Temperature", "bytes": 1, "formula": "A - 40", "unit": "°C", "category": "thermal"},
+    {"pid": "0162", "name": "Actual Engine Percent Torque", "bytes": 1, "formula": "A - 125", "unit": "%", "category": "engine"},
+    {"pid": "0167", "name": "Engine Coolant Temperature (Dual Sensors)", "bytes": 3, "formula": "B - 40, C - 40", "unit": "°C", "category": "thermal"},
+    {"pid": "0170", "name": "Boost Pressure Control (16-bit Target & Actual)", "bytes": 10, "formula": "16-bit kPa * 0.03125", "unit": "kPa", "category": "turbo_air"},
+    {"pid": "017A", "name": "DPF Bank 1 Delta Pressure & Temperatures", "bytes": 7, "formula": "ISO 15031-5 DPF block", "unit": "kPa / °C", "category": "dpf"},
+    {"pid": "017C", "name": "DPF Temperature", "bytes": 9, "formula": "(256*B+C)/10 - 40", "unit": "°C", "category": "dpf"}
+  ],
+  "standard_uds_dids": [
+    {"did": "22 F1 80", "name": "Boot Software Identification", "unit": "ASCII"},
+    {"did": "22 F1 86", "name": "Active Diagnostic Session", "unit": "hex"},
+    {"did": "22 F1 87", "name": "OEM Spare Part Number", "unit": "ASCII"},
+    {"did": "22 F1 88", "name": "OEM ECU Software Number", "unit": "ASCII"},
+    {"did": "22 F1 89", "name": "OEM ECU Software Version", "unit": "ASCII"},
+    {"did": "22 F1 8A", "name": "System Supplier Identifier", "unit": "ASCII"},
+    {"did": "22 F1 8C", "name": "ECU Serial Number", "unit": "ASCII"},
+    {"did": "22 F1 90", "name": "Vehicle Identification Number (VIN)", "unit": "ASCII 17B"},
+    {"did": "22 F1 91", "name": "OEM ECU Hardware Number", "unit": "ASCII"},
+    {"did": "22 F1 94", "name": "System Supplier ECU Software Number", "unit": "ASCII"},
+    {"did": "22 F1 97", "name": "System Name / Engine Type", "unit": "ASCII"},
+    {"did": "22 F1 9E", "name": "ASAM / ODX File Identifier", "unit": "ASCII"}
+  ],
+  "brands": {
+    "vw_audi_porsche": {
+      "display_name": "Volkswagen / Audi / SEAT / Škoda / Porsche (VAG)",
+      "aliases": ["vw", "volkswagen", "audi", "seat", "skoda", "porsche", "vag"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (UDS 10 03)", "ISO_14230_4_KWP_FAST (VAG 10 89)", "VAG_KWP1281 (DBScar VII 60 09)"],
+      "obd_pins": {"can": [6, 14], "kline_primary": [7], "kline_secondary_dual_k": [15]},
+      "modules": [
+        {"id": "01-ECM", "name": "Motor (Bosch EDC17/MED17/ME7 / Delphi DCM6.2V)", "tx": "7E0", "rx": "7E8", "kline_addr": "10 / 01"},
+        {"id": "02-TCM", "name": "Transmissão DSG DQ200/DQ250/DQ500 / PDK", "tx": "7E1", "rx": "7E9", "kline_addr": "18 / 02"},
+        {"id": "19-GW", "name": "Gateway Central CAN (J533)", "tx": "710", "rx": "77A"},
+        {"id": "44-EPS", "name": "Direção Elétrica (EPS)", "tx": "712", "rx": "77C"},
+        {"id": "03-ABS", "name": "Freios ABS / ESP / PSM+", "tx": "713", "rx": "77D", "kline_addr": "28 / 03"},
+        {"id": "17-IPC", "name": "Painel de Instrumentos (Kombi)", "tx": "714", "rx": "77E", "kline_addr": "60 / 17"},
+        {"id": "15-SRS", "name": "Airbag / SRS (J234)", "tx": "715", "rx": "77F", "kline_addr": "58 / 15"},
+        {"id": "09-BCM", "name": "Rede de Bordo / Climatronic", "tx": "746", "rx": "7B0"},
+        {"id": "53-EPB", "name": "Freio Estacionamento Elétrico (EPB)", "tx": "752", "rx": "7BC"},
+        {"id": "PASM", "name": "Suspensão Ativa PASM (Porsche)", "tx": "755", "rx": "7BF"}
+      ],
+      "pids_dids": [
+        {"cmd": "22 04 07", "module": "01-ECM", "session": "10 03", "name": "Flash Programming Counter (Remap Audit)", "unit": "count", "verified": true},
+        {"cmd": "22 F1 5B", "module": "01-ECM", "session": "10 03", "name": "Flash Tool Fingerprint (Date + Tool ID)", "unit": "hex", "verified": true},
+        {"cmd": "22 11 4F", "module": "01-ECM", "session": "10 03", "name": "DPF Differential Pressure", "unit": "mbar", "verified": true},
+        {"cmd": "22 11 50", "module": "01-ECM", "session": "10 03", "name": "DPF Soot Mass Calculated", "unit": "g", "verified": true},
+        {"cmd": "22 20 BD", "module": "01-ECM (DCM6.2V)", "session": "10 03", "name": "Turbo VNT / HP Capsule Position Sensor G581", "unit": "mV (~780mV rest)", "verified": true},
+        {"cmd": "22 20 89", "module": "01-ECM (DCM6.2V)", "session": "10 03", "name": "Turbo Secondary Capsule Sensor", "unit": "mV", "verified": true},
+        {"cmd": "22 20 38", "module": "01-ECM (DCM6.2V)", "session": "10 03", "name": "Boost Control Loop Deviation", "unit": "int16 signed", "verified": true},
+        {"cmd": "22 10 1A", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Transmission Internal Real Odometer", "unit": "km", "verified": true},
+        {"cmd": "22 10 1B", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Odometer at Last Clutch Adaptation", "unit": "km", "verified": true},
+        {"cmd": "22 10 02", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Clutch Coupling Status", "unit": "enum", "verified": true},
+        {"cmd": "22 10 03", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Current Engaged Gear", "unit": "gear", "verified": true},
+        {"cmd": "22 10 57", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Clutch K1 Kiss Point Pressure", "unit": "bar (~2.36 bar)", "verified": true},
+        {"cmd": "22 10 5B", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Clutch K1 Max Hydraulic Pressure", "unit": "bar (~13.0 bar)", "verified": true},
+        {"cmd": "22 10 59", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Clutch K2 Kiss Point Pressure", "unit": "bar (~3.42 bar)", "verified": true},
+        {"cmd": "22 10 5D", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Clutch K2 Max Hydraulic Pressure", "unit": "bar (~14.0 bar)", "verified": true},
+        {"cmd": "22 10 58", "module": "02-TCM (DSG DQ500)", "session": "10 03", "name": "Instantaneous Clutch Hydraulic Pressure", "unit": "bar", "verified": true},
+        {"cmd": "18 00 FF 00", "module": "01-ECM (K-Line ME7/EDC15)", "session": "10 89", "name": "Read Full Native VAG DTCs (KWP2000)", "unit": "DTCs", "verified": true},
+        {"cmd": "21 0E", "module": "01-ECM (K-Line ME7)", "session": "10 89", "name": "Measuring Block 014 — Total Misfire Counter", "unit": "counts", "verified": true},
+        {"cmd": "21 0F", "module": "01-ECM (K-Line ME7)", "session": "10 89", "name": "Measuring Block 015 — Misfires Cylinders 1-3", "unit": "counts", "verified": true},
+        {"cmd": "21 10", "module": "01-ECM (K-Line ME7)", "session": "10 89", "name": "Measuring Block 016 — Misfires Cylinders 4-6", "unit": "counts", "verified": true},
+        {"cmd": "21 11", "module": "01-ECM (K-Line ME7)", "session": "10 89", "name": "Measuring Block 017 — Misfires Cylinders 7-8", "unit": "counts", "verified": true},
+        {"cmd": "21 20", "module": "01-ECM (K-Line ME7)", "session": "10 89", "name": "Measuring Block 032 — Lambda Adaptations LTFT B1/B2", "unit": "%", "verified": true}
+      ],
+      "engineering_notes": [
+        "Delphi DCM6.2V blocks Mode 01 OBD-II while inside UDS session 10 03; switch back to 10 01 for Mode 01 live data.",
+        "On Audi B6 / VW MK4 K-Line, Mode 03 shows partial OBD DTCs; enter KWP2000 10 89 + 18 00 FF 00 for full VAG fault table."
+      ]
+    },
+    "mercedes_benz": {
+      "display_name": "Mercedes-Benz (Sprinter W910/W906, Classe C/E)",
+      "aliases": ["mercedes", "mb", "benz", "sprinter", "daimler"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (3-Subnet EZS167 Routing)", "Multiplexed K-Line (W901/W906/W203/W211)"],
+      "obd_pins": {"can": [6, 14], "kline_multiplexed_dbscar7": [7, 8, 9, 11, 12, 13]},
+      "modules": [
+        {"id": "ECM", "name": "CDI / CRD3 / OM651 (Powertrain RX=TX+0x08)", "tx": "7E0", "rx": "7E8"},
+        {"id": "TCM", "name": "Transmissão Automática", "tx": "7E1", "rx": "7E9"},
+        {"id": "CPC_NG", "name": "Central Powertrain Controller", "tx": "7E2", "rx": "7EA"},
+        {"id": "SCR", "name": "AdBlue / SCR Control Unit", "tx": "7E3", "rx": "7EB"},
+        {"id": "FSCM", "name": "Fuel Pump Control Module", "tx": "7E5", "rx": "7ED"},
+        {"id": "EZS167", "name": "Gateway / Ignição Eletrônica (RX=TX-0x20)", "tx": "745", "rx": "725"},
+        {"id": "SCM", "name": "Coluna de Direção (RX=TX-0x20)", "tx": "742", "rx": "722"},
+        {"id": "ORC177", "name": "Airbag SRS N2/10 (Body RX=TX-0x80)", "tx": "645", "rx": "5C5"},
+        {"id": "IC907", "name": "Painel de Instrumentos (RX=TX-0x80)", "tx": "641", "rx": "5C1"},
+        {"id": "SAM", "name": "SAM / BCM Carroceria (RX=TX-0x80)", "tx": "609", "rx": "589"},
+        {"id": "MBUX", "name": "Head Unit MBUX (RX=TX-0x80)", "tx": "638", "rx": "5B8"}
+      ],
+      "pids_dids": [
+        {"cmd": "22 F1 11", "module": "All Daimler UDS", "session": "10 03", "name": "Daimler Hardware Part Number", "unit": "ASCII", "verified": true},
+        {"cmd": "22 F1 21", "module": "All Daimler UDS", "session": "10 03", "name": "Daimler Software Part Numbers", "unit": "ASCII", "verified": true},
+        {"cmd": "22 01 00", "module": "ORC177 (645->5C5)", "session": "10 03", "name": "Pyrotechnic Squib Resistance", "unit": "Ohm (2.2-3.3 Ω nominal)", "verified": true},
+        {"cmd": "22 02 05", "module": "ORC177 (645->5C5)", "session": "10 03", "name": "Seat Occupancy Sensor Mat Status", "unit": "enum (300-400 Ω idle)", "verified": true},
+        {"cmd": "22 02 06", "module": "ORC177 (645->5C5)", "session": "10 03", "name": "Seat Belt Buckle Switch Status", "unit": "enum", "verified": true},
+        {"cmd": "19 02 FF", "module": "All UDS", "session": "10 03", "name": "Read Extended UDS DTCs with Status Byte", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": [
+        "Sprinter W910 ECM CRD3 ignores functional 7DF; always use physical addressing TX=7E0 / RX=7E8.",
+        "Legacy Sprinter W901/W906/W203 requires DBScar VII mux 60 1E: Pin 7 ECM, Pin 9 ESP/ABS (IO 0x0C), Pin 11 WSP (IO 0x08), Pin 12 AC (IO 0x07), Pin 13 SRS (IO 0x0A)."
+      ]
+    },
+    "bmw_mini": {
+      "display_name": "BMW / MINI (E46/E39/E90/F/G-Series)",
+      "aliases": ["bmw", "mini"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (UDS / K-CAN / D-CAN)", "ISO_9141_2 & BMW DS2 (E46 Pin 7 + Pin 8 Mux)"],
+      "obd_pins": {"can": [6, 14], "kline_powertrain": [7], "kline_body_e46_dbscar7": [8]},
+      "modules": [
+        {"id": "DME/DDE", "name": "Motor (MS43 / Bosch DDE / MEVD17)", "tx": "7E0 / 6F1", "rx": "7E8", "kline_pin": 7, "kline_addr": "12"},
+        {"id": "EGS", "name": "Transmissão Automática Steptronic", "tx": "7E1", "rx": "7E9", "kline_pin": 7, "kline_addr": "18"},
+        {"id": "DSC", "name": "ABS / DSC Estabilidade", "tx": "7B0 / 7E2", "rx": "7B8 / 7EA", "kline_pin": 8, "kline_addr": "56"},
+        {"id": "MRS/SRS", "name": "Airbag MRS", "tx": "7E5", "rx": "7EF", "kline_pin": 8, "kline_addr": "C0"},
+        {"id": "IKE/BDC", "name": "Painel IKE / Body Domain Controller", "tx": "7E3 / 7E4", "rx": "7EB / 7EC", "kline_pin": 8, "kline_addr": "80 / 00"}
+      ],
+      "pids_dids": [
+        {"cmd": "09 04", "module": "DME MS43 (Pin 7)", "session": "OBD", "name": "Calibration ID (e.g. 7530854 / 7531979)", "unit": "ASCII", "verified": true},
+        {"cmd": "01 10", "module": "DME MS43", "session": "OBD", "name": "MAF Air Flow (0.00 g/s triggers Alpha-N limp mode)", "unit": "g/s", "verified": true},
+        {"cmd": "22 F1 87", "module": "F/G-Series UDS", "session": "10 03", "name": "BMW Part Number / SGBD ID", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 FF", "module": "F/G-Series UDS", "session": "10 03", "name": "Read BMW Extended Fault Memory", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": [
+        "BMW E46/E39/E53: Pin 7 ONLY reaches DME/DDE and EGS. All body/ABS/Airbag modules are on Pin 8 — use DBScar VII `60 1E 00 01 03` (IO 0x03 = Pin 8)."
+      ]
+    },
+    "ford": {
+      "display_name": "Ford (HS-CAN Pin 6/14 + MS-CAN Pin 3/11)",
+      "aliases": ["ford", "transit", "focus", "fiesta", "ranger"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (HS-CAN 6/14)", "MS-CAN 125 kbps (Pin 3/11 — DBScar VII 60 1E IO 0x05/0x08)"],
+      "obd_pins": {"hs_can": [6, 14], "ms_can": [3, 11]},
+      "modules": [
+        {"id": "PCM", "name": "Powertrain Control Module (Bosch MED17 / SID)", "tx": "7E0", "rx": "7E8", "bus": "HS-CAN 6/14"},
+        {"id": "TCM", "name": "Transmission Control Module", "tx": "7E1", "rx": "7E9", "bus": "HS-CAN 6/14"},
+        {"id": "IPC", "name": "Instrument Panel Cluster", "tx": "720", "rx": "728", "bus": "HS/MS-CAN"},
+        {"id": "BCMii", "name": "Body Control Module", "tx": "726", "rx": "72E", "bus": "MS-CAN 3/11"},
+        {"id": "PSCM", "name": "Power Steering Control Module", "tx": "730", "rx": "738", "bus": "HS-CAN 6/14"},
+        {"id": "RCM", "name": "Restraints Control Module (Airbag)", "tx": "737", "rx": "73F", "bus": "HS-CAN 6/14"},
+        {"id": "ABS", "name": "ABS / AdvanceTrac", "tx": "760", "rx": "768", "bus": "HS-CAN 6/14"}
+      ],
+      "pids_dids": [
+        {"cmd": "01 23", "module": "PCM (EcoBoost GDI / TDCi)", "session": "OBD", "name": "Fuel Rail Pressure (6-8 bar = low-pressure pump only; HPFP fault)", "unit": "bar", "verified": true},
+        {"cmd": "22 F1 88", "module": "PCM / All UDS", "session": "10 03", "name": "Ford Strategy / Calibration Part Number", "unit": "ASCII", "verified": true},
+        {"cmd": "22 F1 90", "module": "PCM / BCMii", "session": "10 03", "name": "VIN", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 8F", "module": "All Ford UDS", "session": "10 03", "name": "Read Ford Confirmed & Pending UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": [
+        "On Ford EcoBoost P0251-13 with rail stuck at ~7 bar, confirm HPFP metering valve low-side PWM MOSFET inside Bosch MED17 using Hantek 1008C + test lamp before replacing pump."
+      ]
+    },
+    "renault_dacia": {
+      "display_name": "Renault / Dacia (Hybrid K-Line + KWP2000-on-CAN 10 C0)",
+      "aliases": ["renault", "dacia", "megane", "clio", "scenic", "kangoo", "trafic"],
+      "protocols": ["KWP2000-on-CAN (ATSP6 + 10 C0 / 21 80 / 17 FF 00)", "ISO_14229 UDS (Airbag 752->772 & Gen4+)", "KWP2000 Fast K-Line Pin 7"],
+      "obd_pins": {"can": [6, 14], "kline": [7]},
+      "modules": [
+        {"id": "120-ECM", "name": "Injeção Motor (K9K dCi / EDC17 / MD1)", "tx": "7E0", "rx": "7E8"},
+        {"id": "1094-ABS", "name": "ABS / ESP Bosch 8.0 / 9.0", "tx": "740", "rx": "760"},
+        {"id": "EPS", "name": "Direção Elétrica", "tx": "742", "rx": "762"},
+        {"id": "247-TDB", "name": "Painel de Instrumentos (Tableau de Bord)", "tx": "743", "rx": "763"},
+        {"id": "HVAC", "name": "Climatização", "tx": "744", "rx": "764"},
+        {"id": "645-UCH", "name": "UCH / BCM Habitáculo", "tx": "745", "rx": "765"},
+        {"id": "SRS", "name": "Airbag (UDS)", "tx": "752", "rx": "772"},
+        {"id": "EPB", "name": "Freio Estacionamento Elétrico", "tx": "757", "rx": "777"}
+      ],
+      "pids_dids": [
+        {"cmd": "10 C0", "module": "All Renault KWP-on-CAN", "session": "Init", "name": "Start Renault Extended Diagnostic Session", "unit": "ack 50 C0", "verified": true},
+        {"cmd": "21 80", "module": "All Renault KWP-on-CAN", "session": "10 C0", "name": "Read Renault ECU Identification Block", "unit": "hex/ASCII", "verified": true},
+        {"cmd": "17 FF 00", "module": "All Renault KWP-on-CAN", "session": "10 C0", "name": "Read All Renault KWP DTCs", "unit": "DTCs (57 ...)", "verified": true},
+        {"cmd": "21 11", "module": "247-TDB (743->763)", "session": "10 C0", "name": "Service Interval Ceiling (Byte0*1000 km, Byte1 months)", "unit": "km / months", "verified": true},
+        {"cmd": "21 12", "module": "247-TDB (743->763)", "session": "10 C0", "name": "Service Interval Remaining (uint16 km, uint16 days)", "unit": "km / days", "verified": true},
+        {"cmd": "19 02 FF", "module": "SRS (752->772)", "session": "10 03", "name": "Read Airbag UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": [
+        "NEVER send raw 0x3B EEPROM write to Renault TDB_X84 cluster (causes ERROR PROG lockup)."
+      ]
+    },
+    "psa_stellantis": {
+      "display_name": "Peugeot / Citroën / DS / Opel (PSA / Stellantis)",
+      "aliases": ["peugeot", "citroen", "ds", "opel", "vauxhall", "psa"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (UDS 10 03 / PSA KWP-CAN)", "ISO_14230_4 K-Line Pin 7 (legacy)"],
+      "obd_pins": {"can": [6, 14], "kline_legacy": [7]},
+      "modules": [
+        {"id": "CMM", "name": "Calculador Motor (Bosch EDC17/MD1 / Valeo / Delphi)", "tx": "7E0", "rx": "7E8"},
+        {"id": "ABS/ESP", "name": "Freios ABS / ESP Bosch 9.0", "tx": "7E1 / 7E2", "rx": "7E9 / 7EA"},
+        {"id": "BSI", "name": "Boîtier de Servitude Intelligent (Body)", "tx": "7E3 / 7E4", "rx": "7EB / 7EC"},
+        {"id": "BSM", "name": "Caixa de Fusíveis Motor", "tx": "752", "rx": "7D2"},
+        {"id": "SRS", "name": "Calculador Airbag", "tx": "7E2 / 7E5", "rx": "7EA / 7EF"}
+      ],
+      "pids_dids": [
+        {"cmd": "22 F1 87", "module": "All PSA UDS", "session": "10 03", "name": "PSA Reference Part Number", "unit": "ASCII", "verified": true},
+        {"cmd": "22 F1 89", "module": "All PSA UDS", "session": "10 03", "name": "Software Version", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 FF", "module": "All PSA UDS", "session": "10 03", "name": "Read UDS Fault Memory", "unit": "DTCs", "verified": true},
+        {"cmd": "01 7A", "module": "CMM Diesel FAP/DPF", "session": "OBD", "name": "DPF Differential Pressure & Temps", "unit": "kPa / °C", "verified": true}
+      ],
+      "engineering_notes": [
+        "Peugeot/Citroën 1.5/1.6/2.0 BlueHDi: cross-check Mode 01 rail pressure (0123), DPF delta (017A), and AdBlue/Urea fault memory in CMM."
+      ]
+    },
+    "fiat_alfa_jeep": {
+      "display_name": "Fiat / Alfa Romeo / Jeep (Stellantis FCA)",
+      "aliases": ["fiat", "alfa", "alfaromeo", "jeep", "fca", "lancia", "ducato"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (C-CAN 6/14, B-CAN 1/9 low-speed)", "Multiplexed K-Line (DBScar VII 60 1E)"],
+      "obd_pins": {"c_can": [6, 14], "kline_ecm": [7], "kline_abs_dbscar7": [1], "kline_srs_dbscar7": [3], "kline_eps_hvac_dbscar7": [9, 12, 13]},
+      "modules": [
+        {"id": "ECM", "name": "Injeção Marelli IAW / Bosch EDC15/16/17", "tx": "7E0", "rx": "7E8", "kline_pin": 7},
+        {"id": "ABS", "name": "ABS / ESP Bosch", "tx": "7E1 / 7E2", "rx": "7E9 / 7EA", "kline_pin": 1},
+        {"id": "SRS", "name": "Airbag TRW / Siemens / ORC", "tx": "7E5", "rx": "7EF", "kline_pin": 3},
+        {"id": "BCM", "name": "Body Computer", "tx": "7E3 / 7E4", "rx": "7EB / 7EC"}
+      ],
+      "pids_dids": [
+        {"cmd": "22 F1 87", "module": "FCA UDS", "session": "10 03", "name": "FCA Spare Part Number", "unit": "ASCII", "verified": true},
+        {"cmd": "22 F1 90", "module": "FCA UDS", "session": "10 03", "name": "VIN", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 FF", "module": "FCA UDS", "session": "10 03", "name": "Read Stored & Active UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": [
+        "CRITICAL: NEVER short OBD Pins 1 and 9 on post-2010 Fiat/Jeep (risk of burning BCM transceiver). Use DBScar VII isolated multiplexer 60 1E.",
+        "Post-2018 FCA vehicles include Security Gateway (SGW): read-only OBD works; write/clear routines require authorized SGW access."
+      ]
+    },
+    "toyota_lexus": {
+      "display_name": "Toyota / Lexus (OBD-II + Hybrid HV BMS)",
+      "aliases": ["toyota", "lexus"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (OBD-II + Mode 21 + UDS 22)"],
+      "obd_pins": {"can": [6, 14], "kline_legacy": [7]},
+      "modules": [
+        {"id": "ECM", "name": "Engine Control Module", "tx": "7E0", "rx": "7E8"},
+        {"id": "ECT", "name": "Transmission Control", "tx": "7E1", "rx": "7E9"},
+        {"id": "HV-BMS", "name": "Hybrid Vehicle Control / Battery Management", "tx": "7E2", "rx": "7EA"},
+        {"id": "SRS", "name": "Airbag Center ECU", "tx": "780", "rx": "788"},
+        {"id": "ABS", "name": "Skid Control / VSC / TRC", "tx": "7B0", "rx": "7B8"}
+      ],
+      "pids_dids": [
+        {"cmd": "01 0C", "module": "ECM", "session": "OBD", "name": "Engine RPM", "unit": "RPM", "verified": true},
+        {"cmd": "01 42", "module": "ECM", "session": "OBD", "name": "12V Auxiliary Battery Voltage", "unit": "V", "verified": true},
+        {"cmd": "21 01", "module": "ECM / HV-BMS", "session": "Standard", "name": "Toyota Local Data Block 01 (HV/Engine live data)", "unit": "block", "verified": false},
+        {"cmd": "19 02 FF", "module": "ABS / SRS / HV", "session": "10 03", "name": "Read UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": [
+        "Toyota ABS (7B0->7B8) and SRS (780->788) respond on dedicated non-7E0 CAN IDs; always apply physical ATCRA filter."
+      ]
+    },
+    "hyundai_kia": {
+      "display_name": "Hyundai / Kia / Genesis",
+      "aliases": ["hyundai", "kia", "genesis"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K (UDS 10 03 / Mode 21/22)"],
+      "obd_pins": {"can": [6, 14], "kline_legacy": [7]},
+      "modules": [
+        {"id": "ECM", "name": "Engine Control (GDI / CRDi)", "tx": "7E0", "rx": "7E8"},
+        {"id": "TCU", "name": "Transmission / DCT", "tx": "7E1", "rx": "7E9"},
+        {"id": "ESC", "name": "ABS / ESC Stability", "tx": "7D1", "rx": "7D9"},
+        {"id": "SRS", "name": "Airbag SRS", "tx": "7E5", "rx": "7EF"}
+      ],
+      "pids_dids": [
+        {"cmd": "22 F1 87", "module": "All UDS", "session": "10 03", "name": "Part Number", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 FF", "module": "All UDS", "session": "10 03", "name": "Read UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": ["ESC/ABS commonly sits at TX=7D1 / RX=7D9."]
+    },
+    "asian_other": {
+      "display_name": "Honda / Nissan / Mazda / Mitsubishi / Suzuki",
+      "aliases": ["honda", "acura", "nissan", "infiniti", "mazda", "mitsubishi", "suzuki"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "ISO_15765_4_CAN_29B_500K (Honda legacy)"],
+      "obd_pins": {"can": [6, 14], "ms_can_mazda": [3, 11]},
+      "modules": [
+        {"id": "ECM/PCM", "name": "Engine / Powertrain", "tx": "7E0", "rx": "7E8"},
+        {"id": "TCM/CVT", "name": "Transmission / CVT", "tx": "7E1", "rx": "7E9"},
+        {"id": "ABS/DSC", "name": "ABS / VSA / DSC (Nissan/Mazda/Honda)", "tx": "760", "rx": "768"},
+        {"id": "BCM/ETACS", "name": "Mazda BCM (726->72E) / Mitsubishi ETACS (7A0->7A8)", "tx": "726 / 7A0", "rx": "72E / 7A8"}
+      ],
+      "pids_dids": [
+        {"cmd": "01 0C", "module": "ECM", "session": "OBD", "name": "Engine RPM", "unit": "RPM", "verified": true},
+        {"cmd": "22 F1 90", "module": "UDS Modules", "session": "10 03", "name": "VIN", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 FF", "module": "UDS Modules", "session": "10 03", "name": "Read UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": ["Mazda SkyActiv shares Ford HS-CAN (6/14) + MS-CAN (3/11) topology (ABS 760->768, BCM 726->72E)."]
+    },
+    "volvo_jlr_gm": {
+      "display_name": "Volvo / Land Rover / Jaguar / GM Chevrolet",
+      "aliases": ["volvo", "landrover", "jaguar", "jlr", "gm", "chevrolet", "cadillac"],
+      "protocols": ["ISO_15765_4_CAN_11B_500K", "SW-CAN GMLAN 33.3 kbps (GM Pin 1 — DBScar VII IO 0x04 / vLinker Pin 1)"],
+      "obd_pins": {"hs_can": [6, 14], "ms_can_volvo_jlr": [3, 11], "sw_can_gm": [1]},
+      "modules": [
+        {"id": "ECM/PCM", "name": "Engine Control", "tx": "7E0", "rx": "7E8"},
+        {"id": "TCM", "name": "ZF 8HP / Automatic Transmission", "tx": "7E1", "rx": "7E9"},
+        {"id": "ABS/BCM", "name": "ABS (760->768) / GM BCM (7E4->7EC)", "tx": "760 / 7E4", "rx": "768 / 7EC"}
+      ],
+      "pids_dids": [
+        {"cmd": "22 F1 87", "module": "All UDS", "session": "10 03", "name": "ECU Part Number", "unit": "ASCII", "verified": true},
+        {"cmd": "19 02 FF", "module": "All UDS", "session": "10 03", "name": "Read UDS DTCs", "unit": "DTCs", "verified": true}
+      ],
+      "engineering_notes": ["GM body modules frequently operate on Single-Wire CAN (SW-CAN 33.3 kbps) on OBD Pin 1."]
+    }
+  }
+}

@@ -1245,6 +1245,12 @@ Validado em campo no notebook Windows via Python `bleak` sem necessidade de pare
   - Ao ser desplugado do 12V OBD-II, a RAM do firmware `V20.61` inicia com `21 01 -> 61 01 00` e rejeita comandos `27 01` com `67 04` até receber autenticação `60 28` (`DBSCarSecurCertf`) do tablet Launch X-PRO5.
   - **Procedimento Operacional:** Conectar o tablet X-PRO5 por alguns segundos com o DBScar VII plugado no OBD-II 12V para autenticar a sessão em RAM, desconectar o Bluetooth do tablet **sem desplugar o DBScar VII da tomada OBD-II** e assumir imediatamente pelo notebook via BLE ou USB.
 
+### 46.3 Camada Unificada VCI (`vci_manager.py`), Correção BlueZ `Bearer.LE1` & API `/api/platform/vci/*`
+- **Descoberta Linux BlueZ Dual-Mode:** O chip Bluetooth do DBScar VII (`DC:0D:30:4E:5D:FE`) anuncia modo dual (`BR/EDR SPP 00001101` + `LE`). No BlueZ moderno (BigLinux/Arch/Manjaro), `BleakClient.connect()` falha com `org.bluez.Error.BREDR.ProfileUnavailable` a menos que se acione `org.bluez.Bearer.LE1.Connect()` via D-Bus. Sem 12V no OBD-II, o `Bearer.LE1` conecta mas retorna `UUIDs=[]` (confirmando fisicamente que o serviço GATT ISSC `49535343-...` exige 12V no Pino 16).
+- **Driver Evoluído (`dbscar7/dbscar7.py` & `dbscar7/cli.py`):** Leitor streaming de quadros `55 AA F8 F0` (resiliente a fragmentação USB e ruído inicial), detecção explícita de `21 01` (`work_mode`) e `67 04` (`DBScarAuthRequiredError`), guardas permanentes de segurança (bloqueia `24 xx` flash, `60 28` e escrita/apagamento OBD/UDS em modo leitura) e log pericial automático em `evidence_logs/`.
+- **Abstração Unificada de Hardware (`server/app/core/vci_manager.py`):** Contrato comum `BaseVCIAdapter` com implementações `DBScarVIIVCIAdapter`, `VLinkerVCIAdapter` e `ESP32ScannerVCIAdapter` orquestradas por `VCIManager` (seleção `auto` ou manual) e expostas em `/api/platform/vci/{discover,status,select,connect,disconnect,protocol,obd/read}`.
+- **Validação & Documentação:** Suíte automatizada `server/tests/test_dbscar7_integration.py` (24/24 testes passando junto com `test_engineering_platform_v2.py`, incluindo teste real em `/dev/ttyACM0`) e guia completo em `docs/DBSCAR7_INTEGRATION_GUIDE.md`.
+
 ---
 
 ## 47. Casos Reais de Perícia Automotiva & Metodologias Desenvolvidas em Campo

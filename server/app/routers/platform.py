@@ -31,6 +31,7 @@ from app.core import (
     flight_recorder,
     ai_orchestrator,
     health_monitor,
+    vci_manager,
 )
 
 router = APIRouter(prefix="/api/platform", tags=["Engineering Platform v2"])
@@ -343,3 +344,105 @@ async def correlate_obd_and_scope_sync(req: TemporalSyncRequest):
         "correlations_count": len(correlations),
         "correlations": correlations,
     }
+
+
+# ─── 7. Unified VCI Hardware Abstraction (DBScar VII / vLinker / ESP32-S3) ────
+
+class VCISelectRequest(BaseModel):
+    adapter_id: str = Field(
+        default="auto",
+        description="auto | dbscar7_usb | dbscar7_ble | vlinker_ble | esp32_scanner",
+    )
+
+
+class VCIProtocolSelectRequest(BaseModel):
+    protocol: str = Field(default="ISO_15765_4_CAN_11B_500K")
+    obd_pin: int = Field(default=7, ge=1, le=16)
+    baudrate: Optional[int] = None
+
+
+class VCIObdReadRequest(BaseModel):
+    operation: str = Field(default="pid", description="pid | vin | dtcs | raw")
+    payload_hex: str = Field(default="010C", description="OBD/UDS hex payload (read-only)")
+    tx_id: str = Field(default="7E0")
+    rx_id: str = Field(default="7E8")
+
+
+@router.get("/vci/discover")
+async def discover_vci_hardware():
+    """Discover physically connected VCI interfaces (DBScar VII USB/BLE, vLinker BLE, ESP32-S3)."""
+    return vci_manager.discover_hardware()
+
+
+@router.get("/vci/status")
+async def get_vci_status():
+    """Return active VCI selection mode, adapter state, and available interfaces."""
+    return vci_manager.get_status()
+
+
+@router.post("/vci/select")
+async def select_vci_interface(req: VCISelectRequest):
+    """Select active VCI interface automatically ('auto') or manually by adapter_id."""
+    res = vci_manager.select_vci(req.adapter_id)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Falha ao selecionar interface VCI."))
+    return res
+
+
+@router.post("/vci/connect")
+async def connect_and_init_vci():
+    """Connect and initialize the selected VCI hardware (runs non-destructive handshake)."""
+    try:
+        adapter = vci_manager.get_active_adapter()
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    res = adapter.initialize()
+    if not res.get("ok"):
+        raise HTTPException(status_code=503, detail=res.get("error", "Falha ao inicializar VCI."))
+    return res
+
+
+@router.post("/vci/disconnect")
+async def disconnect_active_vci():
+    """Cleanly disconnect the active VCI interface."""
+    try:
+        adapter = vci_manager.get_active_adapter()
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return adapter.disconnect()
+
+
+@router.post("/vci/protocol")
+async def configure_vci_protocol(req: VCIProtocolSelectRequest):
+    """Select automotive protocol, OBD-II pin, and baudrate on the active VCI."""
+    try:
+        adapter = vci_manager.get_active_adapter()
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return adapter.select_protocol(protocol=req.protocol, obd_pin=req.obd_pin, baudrate=req.baudrate)
+
+
+@router.post("/vci/obd/read")
+async def execute_readonly_vci_query(req: VCIObdReadRequest):
+    """Execute a strictly read-only OBD-II / UDS query through the active VCI adapter."""
+    try:
+        adapter = vci_manager.get_active_adapter()
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    op = req.operation.strip().lower()
+    try:
+        if op == "vin":
+            return adapter.read_vin(tx_id=req.tx_id, rx_id=req.rx_id)
+        if op == "dtcs":
+            return adapter.read_dtcs(tx_id=req.tx_id, rx_id=req.rx_id)
+        if op == "pid":
+            return adapter.read_pid(req.payload_hex, tx_id=req.tx_id, rx_id=req.rx_id)
+        if op == "raw":
+            return adapter.transact_readonly(req.payload_hex, tx_id=req.tx_id, rx_id=req.rx_id)
+        raise HTTPException(status_code=400, detail=f"Operação '{req.operation}' não suportada. Use: pid, vin, dtcs, raw.")
+    except Exception as exc:
+        if "BLOCKED" in str(exc).upper() or "SAFETY" in str(exc).upper():
+            raise HTTPException(status_code=403, detail=str(exc))
+        raise HTTPException(status_code=500, detail=str(exc))
+
