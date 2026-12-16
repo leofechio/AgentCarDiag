@@ -241,18 +241,58 @@ async def node_endpoint(
     await _handle_hardware_ws(websocket, node_id, token=token, auth_timeout=auth_timeout)
 
 
+MAX_WS_CLIENT_BYTES = 16384
+
+
+def _authorize_client_ws(websocket: WebSocket) -> bool:
+    """
+    Authorizes web/mobile client WebSockets via:
+    1. Valid session cookie (`cardiag_session`) or `x-device-token` / `WS_TOKEN`, OR
+    2. Direct local loopback connection without proxy forwarding headers (preserving local bench/testclient compatibility).
+    Remote unauthenticated connections through a proxy/tunnel are rejected with 1008.
+    """
+    hdrs = getattr(websocket, "headers", None) or {}
+    tok = _extract_header_token(websocket)
+    if tok and secrets.compare_digest(tok, WS_TOKEN):
+        return True
+
+    cookies = getattr(websocket, "cookies", None) or {}
+    sess_cookie = cookies.get("cardiag_session")
+    if sess_cookie:
+        try:
+            from app.security.honeypot_auth import verify_session_token
+            if verify_session_token(sess_cookie):
+                return True
+        except Exception:
+            pass
+
+    client_host = getattr(websocket.client, "host", "") if websocket.client else ""
+    has_proxy_hdr = any(h in hdrs for h in _PROXY_FORWARD_HEADERS)
+    if client_host in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient") and not has_proxy_hdr:
+        return True
+    return False
+
+
 @router.websocket("/ws/client")
 async def client_endpoint(
     websocket: WebSocket,
     client_id: str = Query(default=None, description="Identificador opcional do cliente"),
 ):
     """WebSocket para clientes de interface web / mobile."""
+    if not _authorize_client_ws(websocket):
+        logger.warning("[CLI] Conexão WebSocket /ws/client não autenticada rejeitada.")
+        await websocket.close(code=1008)
+        return
+
     resolved_id = client_id or f"client-{uuid.uuid4().hex[:6]}"
     await manager.connect_client(websocket, resolved_id)
 
     try:
         while True:
             raw = await websocket.receive_text()
+            if len(raw.encode("utf-8", errors="ignore")) > MAX_WS_CLIENT_BYTES:
+                await websocket.close(code=1009)
+                break
 
             try:
                 payload = json.loads(raw)
@@ -273,6 +313,18 @@ async def client_endpoint(
                         })
                     )
                 elif cmd in ("set_protocol", "set_module_pin", "set_obd_pin", "obd_send", "start_live_stream", "stop_live_stream"):
+                    if cmd == "obd_send":
+                        from app.core.device_manager import safety_guard
+                        raw_q = str(payload.get("query") or payload.get("cmd_hex") or "")
+                        auth_tok = payload.get("authorization_token")
+                        scope = set(payload.get("authorized_scope") or [])
+                        if raw_q:
+                            ok, reason = safety_guard.validate_command_safety(
+                                raw_q, explicit_authorization_token=auth_tok, authorized_scope=scope, context="WS_CLIENT"
+                            )
+                            if not ok:
+                                await websocket.send_text(json.dumps({"type": "safety_blocked", "cmd": cmd, "reason": reason}))
+                                continue
                     target_serial = payload.get("target_serial") or payload.get("serial") or payload.get("target_node")
                     await gateway_manager.route_to_esp32(payload, target_serial=target_serial)
                     await websocket.send_text(
@@ -504,10 +556,18 @@ async def esp32_endpoint(
 @router.websocket("/ws/telemetry")
 async def telemetry_endpoint(websocket: WebSocket):
     """WebSocket de telemetria e comandos do navegador para o hardware."""
+    if not _authorize_client_ws(websocket):
+        logger.warning("[Gateway] Conexão WebSocket /ws/telemetry não autenticada rejeitada.")
+        await websocket.close(code=1008)
+        return
+
     await gateway_manager.connect_web_client(websocket)
     try:
         while True:
             raw = await websocket.receive_text()
+            if len(raw.encode("utf-8", errors="ignore")) > MAX_WS_CLIENT_BYTES:
+                await websocket.close(code=1009)
+                break
             try:
                 payload = json.loads(raw)
                 cmd = payload.get("command") or payload.get("cmd")

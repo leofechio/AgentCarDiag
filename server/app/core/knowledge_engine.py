@@ -109,12 +109,13 @@ class KnowledgeEngine:
         desc = self.dtc_dict.get(clean_code) or self.dtc_dict.get(clean_code[:5]) or self.dtc_dict.get(clean_code[:4])
         related_cases = [c["case_id"] for c in self._dtc_to_cases.get(clean_code.split("-")[0], [])]
         if desc:
-            return {"code": clean_code, "found": True, "description": desc, "related_cases": related_cases}
+            return {"code": clean_code, "found": True, "description": desc, "related_cases": related_cases, "validation_status": "DOCUMENTED"}
         return {
             "code": clean_code,
             "found": False,
             "description": "Falha diagnóstica registrada pela ECU",
             "related_cases": related_cases,
+            "validation_status": "UNKNOWN",
         }
 
     def get_brand_catalog(self) -> Dict[str, Any]:

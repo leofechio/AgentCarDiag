@@ -17,8 +17,10 @@ Exposes:
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from app.dependencies import verify_credentials
 
 from app.core import (
     event_bus,
@@ -505,7 +507,10 @@ async def list_knowledge_core_playbooks(dtc: Optional[str] = Query(None)):
 
 
 @router.get("/observability")
-async def get_agent_observability(session_id: Optional[str] = Query(None)):
+async def get_agent_observability(
+    session_id: Optional[str] = Query(None),
+    _: dict = Depends(verify_credentials),
+):
     """Real-time observability of agent phase, queries, gaps, research, hypotheses, tokens, and evidences."""
     from app.core.observability import observability
     return observability.get_snapshot(session_id=session_id)
@@ -534,15 +539,37 @@ async def list_learning_candidates(status: Optional[str] = Query(None)):
 @router.post("/learning/promote/{candidate_id}")
 async def promote_learning_candidate(
     candidate_id: str,
-    regression_passed: bool = Query(False),
-    reject: bool = Query(False),
-    reviewer: str = Query("engineer"),
+    correction_reason: str = Query(""),
+    auth_data: dict = Depends(verify_credentials),
+):
+    """
+    Promotes a candidate ONLY after executing internal regression checks and verifying
+    authenticated identity. Never trusts client-supplied `regression_passed=True`.
+    """
+    from app.core.self_learning import self_learning_engine
+    res = self_learning_engine.validate_and_promote(
+        candidate_id=candidate_id,
+        authenticated_user=str(auth_data.get("username") or "authenticated_admin"),
+        correction_reason=correction_reason,
+    )
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Falha na promoção."))
+    return res
+
+
+@router.post("/learning/reject/{candidate_id}")
+async def reject_learning_candidate(
+    candidate_id: str,
+    reason: str = Query("Rejeitado na revisão"),
+    auth_data: dict = Depends(verify_credentials),
 ):
     from app.core.self_learning import self_learning_engine
-    return self_learning_engine.validate_and_promote(
+    res = self_learning_engine.reject_candidate(
         candidate_id=candidate_id,
-        reviewer=reviewer,
-        regression_passed=regression_passed,
-        reject=reject,
+        reason=reason,
+        authenticated_user=str(auth_data.get("username") or "authenticated_admin"),
     )
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Falha ao rejeitar."))
+    return res
 

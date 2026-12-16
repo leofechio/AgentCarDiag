@@ -16,12 +16,13 @@ Tables:
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from app.config import (
     DATA_DIR,
@@ -370,6 +371,15 @@ class AutomotiveKnowledgeCore:
         self._init_schema()
         if auto_migrate:
             self.ensure_migrated()
+
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.db_path))
+        conn.row_factory = sqlite3.Row
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path))
@@ -778,7 +788,7 @@ class AutomotiveKnowledgeCore:
         if cache_key in self._cache:
             return {**self._cache[cache_key], "_latency_ms": self._track(t0), "_cache_hit": True}
 
-        with self._connect() as conn:
+        with self._db() as conn:
             row = conn.execute(
                 "SELECT * FROM dtcs WHERE code=? OR code=? OR code=? LIMIT 1",
                 (clean, clean[:5], clean[:4]),
@@ -792,16 +802,19 @@ class AutomotiveKnowledgeCore:
             res = {
                 "code": clean,
                 "found": False,
-                "description": "Falha diagnóstica registrada pela ECU",
+                "description": None,
                 "system": self._infer_dtc_system(clean),
                 "possible_causes": [],
                 "proven_causes": [],
                 "related_params": [],
                 "discriminatory_tests": [],
                 "cascade_relations": [dict(r) for r in rels],
-                "validation_status": "DOCUMENTED",
+                "references": [],
+                "source": None,
+                "validation_status": "UNKNOWN",
             }
         else:
+            refs = json.loads(row["references_json"] or "[]")
             res = {
                 "code": row["code"],
                 "found": True,
@@ -813,7 +826,8 @@ class AutomotiveKnowledgeCore:
                 "discriminatory_tests": json.loads(row["discriminatory_tests_json"] or "[]"),
                 "oem_particularities": json.loads(row["oem_particularities_json"] or "[]"),
                 "related_dtcs": json.loads(row["related_dtcs_json"] or "[]"),
-                "references": json.loads(row["references_json"] or "[]"),
+                "references": refs,
+                "source": refs[0] if refs else None,
                 "cascade_relations": [dict(r) for r in rels],
                 "validation_status": row["validation_status"],
             }
@@ -826,6 +840,7 @@ class AutomotiveKnowledgeCore:
         model: Optional[str] = None,
         engine: Optional[str] = None,
         vin_wmi: Optional[str] = None,
+        validation_status: Optional[str] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         clauses, params = [], []
@@ -841,12 +856,15 @@ class AutomotiveKnowledgeCore:
         if vin_wmi:
             clauses.append("(LOWER(vin_masked) LIKE ? OR LOWER(vin_wmi_json) LIKE ?)")
             params.extend([f"{vin_wmi[:3].lower()}%", f"%{vin_wmi[:3].lower()}%"])
+        if validation_status:
+            clauses.append("validation_status = ?")
+            params.append(validation_status.strip().upper())
 
         sql = "SELECT * FROM vehicles"
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " LIMIT 50"
-        with self._connect() as conn:
+        with self._db() as conn:
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
         return {"count": len(rows), "vehicles": rows, "_latency_ms": self._track(t0)}
 
@@ -856,6 +874,7 @@ class AutomotiveKnowledgeCore:
         hw_ref: Optional[str] = None,
         tx_id: Optional[str] = None,
         protocol_id: Optional[str] = None,
+        validation_status: Optional[str] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         clauses, params = [], []
@@ -871,15 +890,18 @@ class AutomotiveKnowledgeCore:
         if protocol_id:
             clauses.append("LOWER(protocol_id) LIKE ?")
             params.append(f"%{protocol_id.lower()}%")
+        if validation_status:
+            clauses.append("validation_status = ?")
+            params.append(validation_status.strip().upper())
         sql = "SELECT * FROM ecus"
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " LIMIT 50"
-        with self._connect() as conn:
+        with self._db() as conn:
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
         return {"count": len(rows), "ecus": rows, "_latency_ms": self._track(t0)}
 
-    def query_parameters(self, identifier: Optional[str] = None, module: Optional[str] = None) -> Dict[str, Any]:
+    def query_parameters(self, identifier: Optional[str] = None, module: Optional[str] = None, validation_status: Optional[str] = None) -> Dict[str, Any]:
         t0 = time.perf_counter()
         clauses, params = [], []
         if identifier:
@@ -889,17 +911,20 @@ class AutomotiveKnowledgeCore:
         if module:
             clauses.append("LOWER(module) LIKE ?")
             params.append(f"%{module.lower()}%")
+        if validation_status:
+            clauses.append("validation_status = ?")
+            params.append(validation_status.strip().upper())
         sql = "SELECT * FROM parameters"
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " LIMIT 50"
-        with self._connect() as conn:
+        with self._db() as conn:
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
         return {"count": len(rows), "parameters": rows, "_latency_ms": self._track(t0)}
 
     def query_protocols(self, protocol_id: Optional[str] = None) -> Dict[str, Any]:
         t0 = time.perf_counter()
-        with self._connect() as conn:
+        with self._db() as conn:
             if protocol_id:
                 rows = [dict(r) for r in conn.execute("SELECT * FROM protocols WHERE LOWER(protocol_id) LIKE ? OR LOWER(name) LIKE ?", (f"%{protocol_id.lower()}%", f"%{protocol_id.lower()}%")).fetchall()]
             else:
@@ -908,7 +933,7 @@ class AutomotiveKnowledgeCore:
 
     def query_playbooks(self, dtc: Optional[str] = None, playbook_id: Optional[str] = None) -> Dict[str, Any]:
         t0 = time.perf_counter()
-        with self._connect() as conn:
+        with self._db() as conn:
             if playbook_id:
                 rows = [dict(r) for r in conn.execute("SELECT * FROM playbooks WHERE playbook_id=?", (playbook_id,)).fetchall()]
             elif dtc:
@@ -917,20 +942,30 @@ class AutomotiveKnowledgeCore:
                 rows = [dict(r) for r in conn.execute("SELECT * FROM playbooks").fetchall()]
         return {"count": len(rows), "playbooks": rows, "_latency_ms": self._track(t0)}
 
-    def search_fts(self, query: str, limit: int = 25) -> Dict[str, Any]:
+    def search_fts(
+        self,
+        query: str,
+        limit: int = 25,
+        validation_status: Optional[str] = None,
+        entity_type: Optional[str] = None,
+    ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         tokens = [t.strip() for t in query.replace("-", " ").split() if t.strip()]
         if not tokens:
             return {"query": query, "count": 0, "hits": [], "_latency_ms": self._track(t0)}
         fts_expr = " AND ".join(f'"{t}"*' for t in tokens)
-        with self._connect() as conn:
-            rows = [
-                dict(r)
-                for r in conn.execute(
-                    "SELECT entity_type, entity_id, title, body, validation_status FROM knowledge_fts WHERE knowledge_fts MATCH ? LIMIT ?",
-                    (fts_expr, limit),
-                ).fetchall()
-            ]
+        sql = "SELECT entity_type, entity_id, title, body, validation_status FROM knowledge_fts WHERE knowledge_fts MATCH ?"
+        params: List[Any] = [fts_expr]
+        if validation_status:
+            sql += " AND validation_status = ?"
+            params.append(validation_status.strip().upper())
+        if entity_type:
+            sql += " AND entity_type = ?"
+            params.append(entity_type.strip().upper())
+        sql += " LIMIT ?"
+        params.append(limit)
+        with self._db() as conn:
+            rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
         return {"query": query, "count": len(rows), "hits": rows, "_latency_ms": self._track(t0)}
 
     def correlate_cascade(self, dtcs: List[str]) -> Dict[str, Any]:
@@ -939,7 +974,7 @@ class AutomotiveKnowledgeCore:
         if not norm:
             return {"cascades": [], "_latency_ms": self._track(t0)}
         placeholders = ",".join("?" for _ in norm)
-        with self._connect() as conn:
+        with self._db() as conn:
             rows = [
                 dict(r)
                 for r in conn.execute(
@@ -950,7 +985,7 @@ class AutomotiveKnowledgeCore:
         return {"cascades": rows, "count": len(rows), "_latency_ms": self._track(t0)}
 
     def get_stats(self) -> Dict[str, Any]:
-        with self._connect() as conn:
+        with self._db() as conn:
             counts = {}
             for tbl in ("vehicles", "ecus", "protocols", "parameters", "dtcs", "playbooks", "relations"):
                 counts[tbl] = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]

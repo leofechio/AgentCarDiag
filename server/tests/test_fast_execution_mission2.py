@@ -138,23 +138,25 @@ class TestMission2FastExecution(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(SafetyPolicyGuard.evaluate_command(cmd).allowed, f"{cmd} should be allowed")
 
     def test_03_session_manager_reuse_and_smart_recovery(self):
+        import uuid
         from app.core.session_manager import CommunicationSessionManager
 
+        skey = f"test_sess_{uuid.uuid4().hex[:8]}"
         sm = CommunicationSessionManager(default_ttl_s=60.0)
         adapter = _FakeVCIAdapter(fail_first_tx=True)
 
         # First call performs handshake once
-        r1 = sm.ensure_ready(adapter, protocol="ISO_15765_4_CAN_11B_500K", obd_pin=6, tx_id="7E0", rx_id="7E8")
+        r1 = sm.ensure_ready(adapter, protocol="ISO_15765_4_CAN_11B_500K", obd_pin=6, tx_id="7E0", rx_id="7E8", session_key=skey)
         self.assertTrue(r1["ok"])
         self.assertFalse(r1["reused"])
         self.assertEqual(adapter.init_calls, 1)
 
         # Second call reuses valid session (0 extra handshakes)
-        r2 = sm.ensure_ready(adapter, protocol="ISO_15765_4_CAN_11B_500K", obd_pin=6, tx_id="7E0", rx_id="7E8")
+        r2 = sm.ensure_ready(adapter, protocol="ISO_15765_4_CAN_11B_500K", obd_pin=6, tx_id="7E0", rx_id="7E8", session_key=skey)
         self.assertTrue(r2["ok"])
         self.assertTrue(r2["reused"])
         self.assertEqual(adapter.init_calls, 1)
-        self.assertEqual(sm.get_state().reused_count, 1)
+        self.assertEqual(sm.get_state(skey).reused_count, 1)
 
         # Execute with recovery: first tx fails -> recovers -> succeeds on retry
         res = sm.execute_with_recovery(
@@ -165,11 +167,12 @@ class TestMission2FastExecution(unittest.IsolatedAsyncioTestCase):
             obd_pin=6,
             tx_id="7E0",
             rx_id="7E8",
+            session_key=skey,
         )
         self.assertTrue(res["ok"])
         self.assertTrue(res.get("recovered"))
         self.assertEqual(adapter.tx_calls, 2)
-        self.assertEqual(sm.get_state().recovery_count, 1)
+        self.assertEqual(sm.get_state(skey).recovery_count, 1)
 
     def test_04_fast_execution_and_decoding(self):
         from app.core.fast_execution import fast_engine

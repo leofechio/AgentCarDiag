@@ -114,7 +114,7 @@ class TestMission4DiscoveryAndSelfLearning(unittest.IsolatedAsyncioTestCase):
     def test_04_self_learning_cycle_blocks_unvalidated_and_versions_promotion(self):
         from app.core.self_learning import self_learning_engine
 
-        # Web research candidate must NEVER be promoted to VERIFIED
+        # External reference candidate must NEVER be promoted to VERIFIED
         web_cand = self_learning_engine.record_candidate(
             vehicle="VW Golf 2016",
             ecu="DCM6.2V",
@@ -123,17 +123,17 @@ class TestMission4DiscoveryAndSelfLearning(unittest.IsolatedAsyncioTestCase):
             command="22 99 99",
             raw_response="62 99 99 01",
             source="https://example.org/forum",
-            source_type="WEB_RESEARCH",
+            source_type="EXTERNAL_REFERENCE",
             session_id="m4_sess_1",
         )
         self.assertEqual(web_cand["validation_status"], "EXPERIMENTAL")
         blocked_web = self_learning_engine.validate_and_promote(
-            web_cand["candidate_id"], regression_passed=True, session_id="m4_sess_1"
+            web_cand["candidate_id"], authenticated_user="lead_engineer", session_id="m4_sess_1"
         )
         self.assertFalse(blocked_web["ok"])
         self.assertIn("PROMOTION_BLOCKED", blocked_web["error"])
 
-        # Vehicle-observed candidate: blocked if regression_passed=False, promoted if True
+        # Physical observation candidate: blocked without auth, promoted when authenticated & internal regression passes
         veh_cand = self_learning_engine.record_candidate(
             vehicle="VW Multivan T6 2016",
             ecu="DCM6.2V",
@@ -144,26 +144,26 @@ class TestMission4DiscoveryAndSelfLearning(unittest.IsolatedAsyncioTestCase):
             raw_response="62 20 BD 03 0C",
             decoded_value="780 mV",
             source="field_session:CASE-001",
-            source_type="VEHICLE_OBSERVED",
+            source_type="PHYSICAL_OBSERVATION",
             session_id="m4_sess_1",
         )
         comp = self_learning_engine.compare_candidate(veh_cand["candidate_id"])
         self.assertTrue(comp["ok"])
 
-        blocked_reg = self_learning_engine.validate_and_promote(
-            veh_cand["candidate_id"], regression_passed=False, session_id="m4_sess_1"
+        blocked_auth = self_learning_engine.validate_and_promote(
+            veh_cand["candidate_id"], authenticated_user="", session_id="m4_sess_1"
         )
-        self.assertFalse(blocked_reg["ok"])
+        self.assertFalse(blocked_auth["ok"])
 
         promoted = self_learning_engine.validate_and_promote(
             veh_cand["candidate_id"],
-            reviewer="lead_engineer",
-            regression_passed=True,
+            authenticated_user="lead_engineer",
             correction_reason="Validated against CASE-001 telemetry",
             session_id="m4_sess_1",
         )
         self.assertTrue(promoted["ok"])
         self.assertEqual(promoted["validation_status"], "VERIFIED")
+        self.assertTrue(promoted["regression"]["overall_passed"])
 
         hist = self_learning_engine.get_history(entity_id=promoted["param_id"])
         self.assertGreaterEqual(len(hist), 1)

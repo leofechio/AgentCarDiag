@@ -287,6 +287,13 @@ class EvidenceEngine:
         except Exception as exc:
             logger.error(f"[EvidenceEngine] Failed batch persist ({len(rows)} artifacts): {exc}")
 
+        try:
+            from app.core.observability import observability
+            for art in created:
+                observability.record_evidence(session_id, art.artifact_id)
+        except Exception:
+            pass
+
         return created
 
     async def get_session_epistemic_state(self, session_id: str) -> Dict[str, Any]:

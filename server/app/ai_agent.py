@@ -78,8 +78,8 @@ async def query_gemini_diagnostician(oem_data: dict, inconsistencies: list, live
 
     max_turns = 5
     turn = 0
-    total_prompt_tokens = 0
-    total_output_tokens = 0
+    total_prompt_tokens = None
+    total_output_tokens = None
 
     while turn < max_turns:
         turn += 1
@@ -95,9 +95,17 @@ async def query_gemini_diagnostician(oem_data: dict, inconsistencies: list, live
             raw_response = await _make_async_request(url, data_bytes)
             data = json.loads(raw_response)
 
-            usage = data.get("usageMetadata", {})
-            total_prompt_tokens += int(usage.get("promptTokenCount", 0))
-            total_output_tokens += int(usage.get("candidatesTokenCount", 0))
+            usage = data.get("usageMetadata")
+            if isinstance(usage, dict) and ("promptTokenCount" in usage or "candidatesTokenCount" in usage):
+                p_tok = usage.get("promptTokenCount")
+                o_tok = usage.get("candidatesTokenCount")
+                total_prompt_tokens = (total_prompt_tokens or 0) + int(p_tok or 0)
+                total_output_tokens = (total_output_tokens or 0) + int(o_tok or 0)
+                from app.core.observability import observability
+                observability.record_llm_usage("default", 1, int(p_tok) if p_tok is not None else None, int(o_tok) if o_tok is not None else None)
+            else:
+                from app.core.observability import observability
+                observability.record_llm_usage("default", 1, None, None)
 
             candidate = data.get("candidates", [{}])[0]
             content = candidate.get("content", {})
