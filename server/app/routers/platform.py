@@ -446,3 +446,103 @@ async def execute_readonly_vci_query(req: VCIObdReadRequest):
             raise HTTPException(status_code=403, detail=str(exc))
         raise HTTPException(status_code=500, detail=str(exc))
 
+
+# ─── 8. Unified Tools, Capability Registry, Session Manager & Fast Path ───────
+
+@router.get("/tools")
+async def list_unified_agent_tools(category: Optional[str] = Query(None)):
+    """Discover all standardized tools available to the AI agent and orchestrator."""
+    from app.core.unified_tools import tool_registry
+    tools = tool_registry.list_tools(category=category)
+    return {"total": len(tools), "tools": tools}
+
+
+@router.get("/capabilities")
+async def list_hardware_capabilities():
+    """Return verified vs theoretical hardware capability profiles for all workshop devices."""
+    from app.core.device_manager import capability_registry
+    return {"profiles": capability_registry.list_profiles()}
+
+
+@router.get("/session/state")
+async def get_communication_session_state():
+    """Return persistent operational communication state (VCI, protocol, pin, latency, reuse)."""
+    from app.core.session_manager import comm_session_manager
+    return comm_session_manager.get_state().to_dict()
+
+
+@router.get("/fast/vehicle")
+async def fast_resolve_vehicle(
+    vehicle: str = Query(""),
+    brand: str = Query(""),
+    year: Optional[int] = Query(None),
+    vin: str = Query(""),
+):
+    """Zero-LLM deterministic vehicle, bus, pin, and adapter resolution."""
+    from app.core.fast_execution import fast_engine
+    return fast_engine.identify_vehicle(vehicle_text=vehicle, brand=brand, year=year, vin=vin)
+
+
+@router.get("/knowledge/core/stats")
+async def get_knowledge_core_stats():
+    """Return SQLite + FTS5 Automotive Knowledge Core statistics and average query latency."""
+    from app.core.knowledge_core import knowledge_core
+    return knowledge_core.get_stats()
+
+
+@router.get("/knowledge/core/search")
+async def search_knowledge_core_fts(q: str = Query(...), limit: int = Query(25, ge=1, le=100)):
+    """Sub-millisecond SQLite FTS5 full-text search across vehicles, ECUs, protocols, parameters, DTCs, and playbooks."""
+    from app.core.knowledge_core import knowledge_core
+    return knowledge_core.search_fts(q, limit=limit)
+
+
+@router.get("/knowledge/core/playbooks")
+async def list_knowledge_core_playbooks(dtc: Optional[str] = Query(None)):
+    """List reusable diagnostic playbooks optionally filtered by DTC."""
+    from app.core.knowledge_core import knowledge_core
+    return knowledge_core.query_playbooks(dtc=dtc)
+
+
+@router.get("/observability")
+async def get_agent_observability(session_id: Optional[str] = Query(None)):
+    """Real-time observability of agent phase, queries, gaps, research, hypotheses, tokens, and evidences."""
+    from app.core.observability import observability
+    return observability.get_snapshot(session_id=session_id)
+
+
+@router.get("/discovery/gaps")
+async def identify_discovery_gaps(
+    vehicle: str = Query(""),
+    brand: str = Query(""),
+    year: Optional[int] = Query(None),
+    dtc: Optional[str] = Query(None),
+    ecu: Optional[str] = Query(None),
+):
+    from app.core.discovery_engine import discovery_engine
+    return discovery_engine.identify_knowledge_gap(
+        vehicle_text=vehicle, brand=brand, year=year, dtc=dtc, ecu_name=ecu
+    )
+
+
+@router.get("/learning/candidates")
+async def list_learning_candidates(status: Optional[str] = Query(None)):
+    from app.core.self_learning import self_learning_engine
+    return {"candidates": self_learning_engine.list_candidates(status=status)}
+
+
+@router.post("/learning/promote/{candidate_id}")
+async def promote_learning_candidate(
+    candidate_id: str,
+    regression_passed: bool = Query(False),
+    reject: bool = Query(False),
+    reviewer: str = Query("engineer"),
+):
+    from app.core.self_learning import self_learning_engine
+    return self_learning_engine.validate_and_promote(
+        candidate_id=candidate_id,
+        reviewer=reviewer,
+        regression_passed=regression_passed,
+        reject=reject,
+    )
+

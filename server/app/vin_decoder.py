@@ -129,7 +129,6 @@ WMI_DATABASE = {
     # 19. BMW / Mini
     "WBA": {"make": "BMW", "type": "Automóvel Passageiro (Alemanha - Série 1/2/3/4/5)", "country": "Alemanha", "default_fuel": "Gasolina/Diesel TwinPower", "profile_hint": "bmw_global"},
     "WBS": {"make": "BMW M", "type": "Veículos Alta Performance M Power", "country": "Alemanha", "default_fuel": "Gasolina", "profile_hint": "bmw_global"},
-    "WBA": {"make": "BMW", "type": "Automóvel Passageiro", "country": "Alemanha", "default_fuel": "Gasolina/Diesel", "profile_hint": "bmw_global"},
     "WBY": {"make": "BMW i", "type": "Veículos Elétricos / i3/i4/iX3/iX", "country": "Alemanha", "default_fuel": "Elétrico", "profile_hint": "bmw_global"},
     "95V": {"make": "BMW", "type": "Automóvel (Brasil - 320i / X1)", "country": "Brasil", "default_fuel": "Flex (ActiveFlex B48)", "profile_hint": "bmw_global"},
     "WMW": {"make": "Mini", "type": "Automóvel Mini Cooper (Reino Unido)", "country": "Reino Unido", "default_fuel": "Gasolina/Elétrico", "profile_hint": "bmw_global"},

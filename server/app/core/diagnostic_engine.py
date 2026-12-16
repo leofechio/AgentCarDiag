@@ -6,6 +6,7 @@ AgentCarDiag Core Engineering Platform (Etapas 2 & 4)
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
 
@@ -369,7 +370,9 @@ class EpistemicDiagnosticEngine:
                 }
             )
 
-        # ── 3. CORRELATE WITH REAL FIELD CASES IN KNOWLEDGE ENGINE ───────────
+        # ── 3. CORRELATE WITH REAL FIELD CASES & KNOWLEDGE CORE PLAYBOOKS ────
+        from app.core.knowledge_core import knowledge_core
+
         combined_params = {**{str(k): v for k, v in can.items()}, **{str(k): v for k, v in dids.items()}}
         report.matched_field_cases = knowledge_engine.correlate_telemetry(
             dtcs=norm_dtcs,
@@ -377,6 +380,32 @@ class EpistemicDiagnosticEngine:
             symptoms=sym_list,
             vehicle_hint=vehicle_profile,
         )[:3]
+
+        # Correlate cascades & playbooks from AutomotiveKnowledgeCore
+        if norm_dtcs:
+            cascades = knowledge_core.correlate_cascade(norm_dtcs).get("cascades", [])
+            for cas in cascades:
+                if not any(r.get("root_dtc") == cas["source_id"] for r in report.module_dtc_relations):
+                    report.module_dtc_relations.append(
+                        {
+                            "root_dtc": cas["source_id"],
+                            "cascade_dtc": cas["target_id"],
+                            "mechanism": cas["mechanism"],
+                            "source": cas["source"],
+                        }
+                    )
+            if not report.discriminatory_tests:
+                for dcode in norm_dtcs:
+                    for pb in knowledge_core.query_playbooks(dtc=dcode).get("playbooks", []):
+                        report.discriminatory_tests.append(
+                            {
+                                "test_id": pb["playbook_id"],
+                                "title": pb["title"],
+                                "instrument": ", ".join(json.loads(pb["tools_json"] or "[]")),
+                                "procedure": " -> ".join(json.loads(pb["sequence_json"] or "[]")),
+                                "expected_result": " | ".join(json.loads(pb["expected_responses_json"] or "[]")),
+                            }
+                        )
 
         # If no specific rule generated a discriminatory test yet, synthesize one from the top matched field case
         if not report.discriminatory_tests and report.matched_field_cases:
@@ -392,58 +421,55 @@ class EpistemicDiagnosticEngine:
                     }
                 )
 
-        # ── 4. PERSIST TO EVIDENCE LEDGER IF REQUESTED ───────────────────────
+        # ── 4. PERSIST TO EVIDENCE LEDGER IF REQUESTED (BATCH) ───────────────
         if persist_to_ledger and session_id:
+            batch_items: List[Dict[str, Any]] = []
             for obs in report.observations:
-                await evidence_engine.record_artifact(
-                    session_id=session_id,
-                    artifact_type="OBSERVATION",
-                    title=obs.get("type", "OBSERVATION"),
-                    summary=obs.get("description", ""),
-                )
+                batch_items.append({
+                    "artifact_type": "OBSERVATION",
+                    "title": obs.get("type", "OBSERVATION"),
+                    "summary": obs.get("description", ""),
+                })
             for ev in report.evidences:
-                await evidence_engine.record_artifact(
-                    session_id=session_id,
-                    artifact_type="EVIDENCE",
-                    title=ev.get("code", "EVIDENCE"),
-                    summary=f"{ev.get('parameter')}: {ev.get('observed')}",
-                    module_id=ev.get("module", ""),
-                    decoded_value=str(ev.get("observed", "")),
-                    reference_range=str(ev.get("reference", "")),
-                )
+                batch_items.append({
+                    "artifact_type": "EVIDENCE",
+                    "title": ev.get("code", "EVIDENCE"),
+                    "summary": f"{ev.get('parameter')}: {ev.get('observed')}",
+                    "module_id": ev.get("module", ""),
+                    "decoded_value": str(ev.get("observed", "")),
+                    "reference_range": str(ev.get("reference", "")),
+                })
             for hyp in report.hypotheses:
-                await evidence_engine.record_artifact(
-                    session_id=session_id,
-                    artifact_type="HYPOTHESIS",
-                    title=hyp.get("id", "HYPOTHESIS"),
-                    summary=hyp.get("statement", ""),
-                    confidence=float(hyp.get("confidence", 0.5)),
-                    status=hyp.get("status", "ACTIVE"),
-                )
+                batch_items.append({
+                    "artifact_type": "HYPOTHESIS",
+                    "title": hyp.get("id", "HYPOTHESIS"),
+                    "summary": hyp.get("statement", ""),
+                    "confidence": float(hyp.get("confidence", 0.5)),
+                    "status": hyp.get("status", "ACTIVE"),
+                })
             for tst in report.discriminatory_tests:
-                await evidence_engine.record_artifact(
-                    session_id=session_id,
-                    artifact_type="DISCRIMINATORY_TEST",
-                    title=tst.get("title", "DISCRIMINATORY_TEST"),
-                    summary=tst.get("procedure", ""),
-                    reference_range=tst.get("expected_result", ""),
-                    metadata={"instrument": tst.get("instrument", "")},
-                )
+                batch_items.append({
+                    "artifact_type": "DISCRIMINATORY_TEST",
+                    "title": tst.get("title", "DISCRIMINATORY_TEST"),
+                    "summary": tst.get("procedure", ""),
+                    "reference_range": tst.get("expected_result", ""),
+                    "metadata": {"instrument": tst.get("instrument", "")},
+                })
             for cnf in report.confirmations:
-                await evidence_engine.record_artifact(
-                    session_id=session_id,
-                    artifact_type="CONFIRMATION",
-                    title=cnf.get("test_id", "CONFIRMATION"),
-                    summary=cnf.get("outcome", ""),
-                )
+                batch_items.append({
+                    "artifact_type": "CONFIRMATION",
+                    "title": cnf.get("test_id", "CONFIRMATION"),
+                    "summary": cnf.get("outcome", ""),
+                })
             for cnc in report.conclusions:
-                await evidence_engine.record_artifact(
-                    session_id=session_id,
-                    artifact_type="CONCLUSION",
-                    title="VEREDITO_PERICIAL",
-                    summary=cnc.get("verdict", ""),
-                    confidence=float(cnc.get("confidence", 0.95)),
-                )
+                batch_items.append({
+                    "artifact_type": "CONCLUSION",
+                    "title": "VEREDITO_PERICIAL",
+                    "summary": cnc.get("verdict", ""),
+                    "confidence": float(cnc.get("confidence", 0.95)),
+                })
+            if batch_items:
+                await evidence_engine.record_artifacts_batch(session_id, batch_items)
 
         return report.to_dict()
 

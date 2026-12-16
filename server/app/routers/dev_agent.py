@@ -42,9 +42,9 @@ TOOLS = {
         {
             "name": "send_obd_query",
             "description": (
-                "Envia um PID OBD-II ao carro via ESP32 e retorna resposta HEX bruta. "
-                "Exemplos: 010C=RPM, 010D=Velocidade, 0105=TempRefrigeracao, "
-                "010F=TempAr, 0111=PosicaoAcelerador, 03=lerDTCs, 04=limparDTCs."
+                "Envia um PID/comando OBD-II somente-leitura ao carro via ESP32 e retorna resposta HEX bruta. "
+                "Exemplos: 010C=RPM, 010D=Velocidade, 0105=TempRefrigeracao, 03=lerDTCs. "
+                "(Operações de escrita/limpeza 04/14/2E/2F exigem autorização explícita)."
             ),
             "parameters": {
                 "type": "OBJECT",
@@ -114,7 +114,10 @@ TOOLS = {
 
 
 async def execute_tool(name: str, args: dict, gw) -> dict:
-    """Executa a ferramenta solicitada pela IA."""
+    """Executa a ferramenta solicitada pela IA com proteção SafetyPolicyGuard e fallback ao UnifiedToolRegistry."""
+    from app.core.device_manager import safety_guard
+    from app.core.unified_tools import tool_registry
+
     if name == "get_hardware_status":
         result = {
             dt: {"connected": n["ws"] is not None, "ping_ms": round(n.get("ping_ms", 0), 1)}
@@ -127,12 +130,19 @@ async def execute_tool(name: str, args: dict, gw) -> dict:
 
     if name == "send_obd_query":
         q = args.get("query", "")
+        decision = safety_guard.evaluate_command(q, protocol="AUTO", context="DEV_AGENT")
+        if not decision.allowed:
+            return {"error_code": "SAFETY_BLOCKED", "error": decision.reason, "safety": decision.to_dict()}
+
         sc = gw.nodes.get("Scanner_CAN")
         if not sc or not sc["ws"]:
             return {"error": "ESP32 Scanner nao esta conectado. Verifique se esta ligado e na mesma rede."}
         try:
+            if hasattr(gw, "request_pid_from_esp32"):
+                resp = await gw.request_pid_from_esp32(q, timeout=1.5)
+                if resp:
+                    return {"query": q, "raw": resp.get("raw", resp), "status": "received"}
             await sc["ws"].send_text(json.dumps({"cmd": "obd_send", "query": q}))
-            await asyncio.sleep(1.5)
             last = gw.last_response.get(q)
             if last:
                 return {"query": q, "raw": last, "status": "received"}
@@ -182,6 +192,9 @@ async def execute_tool(name: str, args: dict, gw) -> dict:
             return {"status": "module_pin_switched", "pin": pin, "module": module}
         except Exception as e:
             return {"error": str(e)}
+
+    if tool_registry.get_tool(name):
+        return await tool_registry.invoke(name, args)
 
     return {"error": f"Ferramenta desconhecida: {name}"}
 

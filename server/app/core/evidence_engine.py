@@ -211,6 +211,84 @@ class EvidenceEngine:
 
         return artifact
 
+    async def record_artifacts_batch(
+        self,
+        session_id: str,
+        items: List[Dict[str, Any]],
+    ) -> List[EpistemicArtifact]:
+        """Persist multiple epistemic artifacts in a single SQLite transaction (eliminates N+1 connection overhead)."""
+        if not items:
+            return []
+        await self.ensure_schema()
+        chain = self._memory_chains.setdefault(session_id, [])
+        created: List[EpistemicArtifact] = []
+        rows: List[tuple] = []
+
+        for item in items:
+            prev_hash = chain[-1].artifact_hash if chain else "GENESIS"
+            artifact = EpistemicArtifact(
+                session_id=session_id,
+                artifact_type=item["artifact_type"],
+                title=item["title"],
+                summary=item["summary"],
+                module_id=item.get("module_id", ""),
+                protocol=item.get("protocol", ""),
+                obd_pin=item.get("obd_pin", 7),
+                command_sent=item.get("command_sent", ""),
+                raw_response=item.get("raw_response", ""),
+                decoded_value=item.get("decoded_value", ""),
+                reference_range=item.get("reference_range", ""),
+                confidence=float(item.get("confidence", 1.0)),
+                status=item.get("status", "ACTIVE"),
+                parent_ids=item.get("parent_ids") or [],
+                metadata=item.get("metadata") or {},
+                prev_hash=prev_hash,
+            )
+            chain.append(artifact)
+            created.append(artifact)
+            rows.append(
+                (
+                    artifact.artifact_id,
+                    artifact.session_id,
+                    artifact.artifact_type,
+                    artifact.title,
+                    artifact.summary,
+                    artifact.module_id,
+                    artifact.protocol,
+                    artifact.obd_pin,
+                    artifact.command_sent,
+                    artifact.raw_response,
+                    artifact.decoded_value,
+                    artifact.reference_range,
+                    artifact.confidence,
+                    artifact.status,
+                    json.dumps(artifact.parent_ids, ensure_ascii=False),
+                    json.dumps(artifact.metadata, ensure_ascii=False, default=str),
+                    artifact.prev_hash,
+                    artifact.artifact_hash,
+                    artifact.created_at,
+                )
+            )
+
+        try:
+            async with aiosqlite.connect(DB_PATH) as db:
+                await db.executemany(
+                    """
+                    INSERT OR REPLACE INTO epistemic_artifacts (
+                        artifact_id, session_id, artifact_type, title, summary,
+                        module_id, protocol, obd_pin, command_sent, raw_response,
+                        decoded_value, reference_range, confidence, status,
+                        parent_ids_json, metadata_json, prev_hash, artifact_hash, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    rows,
+                )
+                await db.commit()
+        except Exception as exc:
+            logger.error(f"[EvidenceEngine] Failed batch persist ({len(rows)} artifacts): {exc}")
+
+        return created
+
     async def get_session_epistemic_state(self, session_id: str) -> Dict[str, Any]:
         await self.ensure_schema()
         artifacts = list(self._memory_chains.get(session_id, []))

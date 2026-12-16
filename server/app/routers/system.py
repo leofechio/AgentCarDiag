@@ -64,22 +64,10 @@ async def decode_vin_endpoint(vin: str = Query(..., description="17-character VI
 
 @router.get("/api/dtc/lookup", response_model=DtcLookupResponse, tags=["Vehicles"])
 async def lookup_dtc_endpoint(code: str = Query(..., description="DTC code (ex: P048B, P0117, U029D)")):
-    """Busca descrição e diagnóstico na base local de 2.060+ DTCs automotivos."""
-    clean_code = code.split("(", 1)[0].strip().upper()
-    if DTC_DATABASE_PATH.exists():
-        try:
-            dtc_data = json.loads(DTC_DATABASE_PATH.read_text(encoding="utf-8"))
-            desc = dtc_data.get(clean_code) or dtc_data.get(clean_code[:5]) or dtc_data.get(clean_code[:4])
-            if desc:
-                return {"code": clean_code, "found": True, "description": desc}
-        except Exception as e:
-            logger.error(f"Erro ao consultar dtc_database.json: {e}")
-
-    return {
-        "code": clean_code,
-        "found": False,
-        "description": "Falha diagnóstica registrada pela ECU"
-    }
+    """Busca descrição e diagnóstico na base local em cache (2.060+ DTCs automotivos)."""
+    from app.core.knowledge_engine import knowledge_engine
+    res = knowledge_engine.lookup_dtc(code)
+    return {"code": res["code"], "found": res["found"], "description": res["description"]}
 
 
 @router.get("/api/auth/me", tags=["Auth"])
@@ -90,32 +78,26 @@ async def get_current_user_info(auth_data: dict = Depends(verify_credentials)):
 
 @router.get("/api/oscilloscope/references", tags=["Oscilloscope"])
 async def get_reference_waveforms():
-    """Retorna catálogo de formas de onda automotivas de referência (Known Good Signals)."""
-    if REFERENCE_WAVEFORMS_PATH.exists():
-        try:
-            data = json.loads(REFERENCE_WAVEFORMS_PATH.read_text(encoding="utf-8"))
-            return JSONResponse(content=data)
-        except Exception as e:
-            logger.error(f"Erro ao carregar reference_waveforms.json: {e}")
-            return JSONResponse(status_code=500, content={"error": "Erro ao carregar banco de referências"})
+    """Retorna catálogo em cache de formas de onda automotivas de referência (Known Good Signals)."""
+    from app.core.knowledge_engine import knowledge_engine
+    data = knowledge_engine.get_waveforms()
+    if data:
+        return JSONResponse(content=data)
     return JSONResponse(status_code=404, content={"error": "Banco de referências não encontrado"})
 
 
 @router.get("/api/manuals", tags=["Workshop Manuals"])
 async def get_workshop_manuals(vehicle_id: str = Query(None, description="ID do veículo para filtrar manual específico")):
-    """Retorna dados técnicos de oficina, torques, fluidos, sincronismo e guias de reparo."""
-    if WORKSHOP_MANUALS_PATH.exists():
-        try:
-            data = json.loads(WORKSHOP_MANUALS_PATH.read_text(encoding="utf-8"))
-            if vehicle_id:
-                vehicle_manual = next((v for v in data.get("vehicles", []) if v["id"] == vehicle_id), None)
-                if vehicle_manual:
-                    return JSONResponse(content={"found": True, "manual": vehicle_manual})
-                return JSONResponse(status_code=404, content={"found": False, "error": f"Manual não encontrado para veículo '{vehicle_id}'"})
-            return JSONResponse(content=data)
-        except Exception as e:
-            logger.error(f"Erro ao carregar workshop_repair_manuals.json: {e}")
-            return JSONResponse(status_code=500, content={"error": "Erro ao carregar manuais de oficina"})
+    """Retorna dados técnicos em cache de oficina, torques, fluidos, sincronismo e guias de reparo."""
+    from app.core.knowledge_engine import knowledge_engine
+    if vehicle_id:
+        vehicle_manual = knowledge_engine.get_manuals(vehicle_id=vehicle_id)
+        if vehicle_manual:
+            return JSONResponse(content={"found": True, "manual": vehicle_manual})
+        return JSONResponse(status_code=404, content={"found": False, "error": f"Manual não encontrado para veículo '{vehicle_id}'"})
+    data = knowledge_engine.get_manuals()
+    if data:
+        return JSONResponse(content=data)
     return JSONResponse(status_code=404, content={"error": "Banco de manuais de oficina não encontrado"})
 
 

@@ -27,11 +27,10 @@ async def inspect_telemetry(data: DiagnosticPayload):
     local_analysis = engine.cross_validate(data.oem_key, data.can_telemetry, data.scope_telemetry)
     inconsistencies = local_analysis.get("inconsistencies", [])
 
-    # 2. Verifica se existe alguma anomalia com causa física direta mapeada
-    deterministic_systems = {"SINCRONISMO_DISTRIBUICAO", "AIRBAG_SRS", "DPF_SATURACAO"}
+    # 2. Verifica se existe alguma anomalia com causa física direta mapeada (motor legado ou epistêmico)
+    deterministic_systems = {"SINCRONISMO_DISTRIBUICAO", "AIRBAG_SRS", "DPF_SATURACAO", "DPF_EXAUSTAO", "CLIMATIZACAO_HVAC"}
     direct_fault = next((inc for inc in inconsistencies if inc.get("system") in deterministic_systems), None)
 
-    # Se o defeito for óbvio, responde imediatamente sem gastar tokens da API
     if direct_fault:
         return {
             "source": "LOCAL_DETERMINISTIC",
@@ -46,6 +45,33 @@ async def inspect_telemetry(data: DiagnosticPayload):
                     "Após o reparo físico, execute o reset de parâmetros e limpe a memória de avarias."
                 ]
             }
+        }
+
+    # 2b. Fast Path Epistêmico + Knowledge Core (0 tokens quando conclusão >= 90%)
+    from app.core.fast_execution import fast_engine
+    fast_res = await fast_engine.select_procedure_and_diagnose(
+        session_id="inspect_fast_path",
+        vehicle_profile=data.oem_key,
+        dtcs=data.can_telemetry.get("active_dtcs", []),
+        can_telemetry=data.can_telemetry,
+        scope_telemetry=data.scope_telemetry,
+        persist_to_ledger=False,
+    )
+    ep_report = fast_res["report"]
+    if ep_report.get("conclusions"):
+        top_c = ep_report["conclusions"][0]
+        steps = [t["procedure"] for t in ep_report.get("discriminatory_tests", [])] or [
+            "Executar validação física recomendada pelo protocolo epistêmico."
+        ]
+        return {
+            "source": "LOCAL_DETERMINISTIC",
+            "tokens_used": 0,
+            "local_analysis": local_analysis,
+            "ai_verdict": {
+                "veredicto_principal": top_c["verdict"],
+                "certeza_pct": int(round(float(top_c.get("confidence", 0.95)) * 100)),
+                "passos_oficina": steps,
+            },
         }
 
     # 3. Se não houver causa óbvia ou os dados forem ambíguos, aciona o Gemini Diagnostician
@@ -64,7 +90,7 @@ async def inspect_telemetry(data: DiagnosticPayload):
 
     return {
         "source": "GEMINI_DIAGNOSTICIAN",
-        "tokens_used": "Sob demanda",
+        "tokens_used": ai_verdict.get("llm_metrics", "Sob demanda"),
         "local_analysis": local_analysis,
         "ai_verdict": ai_verdict
     }

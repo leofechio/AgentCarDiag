@@ -10,22 +10,29 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.config import DTC_DATABASE_PATH
+from app.config import (
+    DTC_DATABASE_PATH,
+    REFERENCE_WAVEFORMS_PATH,
+    WORKSHOP_MANUALS_PATH,
+)
 
 logger = logging.getLogger("cardiag.core.knowledge_engine")
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 FIELD_CASES_PATH = DATA_DIR / "field_cases_knowledge.json"
 OEM_KNOWLEDGE_PATH = DATA_DIR / "oem_knowledge.json"
+BRAND_CATALOG_PATH = DATA_DIR / "brand_pids_catalog.json"
 
 
 class KnowledgeEngine:
     """
-    Indexes and correlates:
-    - The 10 real field cases (anonymized, structured fixtures in field_cases_knowledge.json)
+    Single-load, in-memory cached & indexed Automotive Knowledge Core:
+    - 10+ real field cases (field_cases_knowledge.json)
     - OEM system parameters (oem_knowledge.json)
-    - Local 2060+ DTC dictionary (dtc_database.json)
-    - Causal relationships between Vehicles, Modules, Protocols, DTCs (Root vs Cascade), PIDs, DIDs, Symptoms, and Procedures.
+    - 2,069+ DTC dictionary (dtc_database.json) with O(1) lookup_dtc()
+    - Multi-brand PIDs/DIDs/Eras catalog (brand_pids_catalog.json)
+    - Reference waveforms (reference_waveforms.json)
+    - Workshop repair manuals (workshop_repair_manuals.json)
     """
 
     def __init__(self) -> None:
@@ -33,6 +40,13 @@ class KnowledgeEngine:
         self.cases: List[Dict[str, Any]] = []
         self.oem_knowledge: Dict[str, Any] = {}
         self.dtc_dict: Dict[str, str] = {}
+        self.brand_catalog: Dict[str, Any] = {"brands": {}}
+        self.waveforms_doc: Dict[str, Any] = {}
+        self.manuals_doc: Dict[str, Any] = {}
+        self._case_index: Dict[str, Dict[str, Any]] = {}
+        self._manual_by_id: Dict[str, Dict[str, Any]] = {}
+        self._dtc_to_cases: Dict[str, List[Dict[str, Any]]] = {}
+        self._loaded_once: bool = False
         self.reload()
 
     def reload(self) -> None:
@@ -46,16 +60,103 @@ class KnowledgeEngine:
                 self.dtc_dict = json.loads(DTC_DATABASE_PATH.read_text(encoding="utf-8"))
             except Exception:
                 self.dtc_dict = {}
+        if BRAND_CATALOG_PATH.exists():
+            try:
+                self.brand_catalog = json.loads(BRAND_CATALOG_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                self.brand_catalog = {"brands": {}}
+        if REFERENCE_WAVEFORMS_PATH.exists():
+            try:
+                self.waveforms_doc = json.loads(REFERENCE_WAVEFORMS_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                self.waveforms_doc = {}
+        if WORKSHOP_MANUALS_PATH.exists():
+            try:
+                self.manuals_doc = json.loads(WORKSHOP_MANUALS_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                self.manuals_doc = {}
+
+        # Build O(1) lookup indexes
+        self._case_index = {}
+        self._dtc_to_cases = {}
+        for c in self.cases:
+            cid = c.get("case_id", "").lower()
+            slug = c.get("slug", "").lower()
+            if cid:
+                self._case_index[cid] = c
+            if slug:
+                self._case_index[slug] = c
+            for d in c.get("dtcs", []):
+                code = d.get("code", "").upper()
+                if code:
+                    self._dtc_to_cases.setdefault(code, []).append(c)
+                    self._dtc_to_cases.setdefault(code.split("-")[0], []).append(c)
+
+        self._manual_by_id = {
+            v["id"]: v for v in self.manuals_doc.get("vehicles", []) if isinstance(v, dict) and v.get("id")
+        }
+        self._loaded_once = True
 
     def list_cases(self) -> List[Dict[str, Any]]:
         return self.cases
 
     def get_case(self, case_id_or_slug: str) -> Optional[Dict[str, Any]]:
-        target = case_id_or_slug.strip().lower()
-        for c in self.cases:
-            if c.get("case_id", "").lower() == target or c.get("slug", "").lower() == target:
-                return c
-        return None
+        return self._case_index.get(case_id_or_slug.strip().lower())
+
+    def lookup_dtc(self, code: str) -> Dict[str, Any]:
+        """O(1) cached DTC lookup without disk I/O."""
+        clean_code = code.split("(", 1)[0].strip().upper()
+        desc = self.dtc_dict.get(clean_code) or self.dtc_dict.get(clean_code[:5]) or self.dtc_dict.get(clean_code[:4])
+        related_cases = [c["case_id"] for c in self._dtc_to_cases.get(clean_code.split("-")[0], [])]
+        if desc:
+            return {"code": clean_code, "found": True, "description": desc, "related_cases": related_cases}
+        return {
+            "code": clean_code,
+            "found": False,
+            "description": "Falha diagnóstica registrada pela ECU",
+            "related_cases": related_cases,
+        }
+
+    def get_brand_catalog(self) -> Dict[str, Any]:
+        return self.brand_catalog
+
+    def get_waveforms(self, query: Optional[str] = None) -> Dict[str, Any]:
+        if not query:
+            return self.waveforms_doc
+        q = query.strip().lower()
+        matches = []
+        for item in self.waveforms_doc.get("waveforms", self.waveforms_doc.get("signals", [])):
+            if q in json.dumps(item, ensure_ascii=False).lower():
+                matches.append(item)
+        return {"query": query, "matches": matches, "count": len(matches)}
+
+    def get_manuals(self, vehicle_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        if vehicle_id:
+            return self._manual_by_id.get(vehicle_id)
+        return self.manuals_doc
+
+    def search_all(self, query: str) -> Dict[str, Any]:
+        """Unified in-memory search across field cases, DTCs, brand PIDs/DIDs, waveforms, and manuals."""
+        q = query.strip().lower()
+        cases = self.search_cases(query=q)
+        dtc_hits = [
+            {"code": k, "description": v}
+            for k, v in self.dtc_dict.items()
+            if q in k.lower() or q in v.lower()
+        ][:20]
+        pid_hits = []
+        for bkey, binfo in self.brand_catalog.get("brands", {}).items():
+            for p in binfo.get("pids_dids", []):
+                if q in f"{bkey} {p.get('cmd','')} {p.get('name','')} {p.get('module','')}".lower():
+                    pid_hits.append({"brand": bkey, **p})
+        wf_hits = self.get_waveforms(query=q).get("matches", [])[:10]
+        return {
+            "query": query,
+            "cases": [{"case_id": c["case_id"], "title": c["title"]} for c in cases],
+            "dtcs": dtc_hits,
+            "pids_dids": pid_hits[:20],
+            "waveforms": wf_hits,
+        }
 
     def search_cases(
         self,

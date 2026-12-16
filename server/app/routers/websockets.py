@@ -517,6 +517,27 @@ async def telemetry_endpoint(websocket: WebSocket):
                     "query_dtc", "clear_dtc", "status", "abort_all",
                     "set_protocol", "set_module_pin", "set_obd_pin"
                 ):
+                    from app.core.device_manager import safety_guard
+                    if cmd == "clear_dtc":
+                        auth_tok = payload.get("authorization_token")
+                        scope = set(payload.get("authorized_scope") or [])
+                        ok, reason = safety_guard.validate_command_safety(
+                            "04", explicit_authorization_token=auth_tok, authorized_scope=scope, context="WS_TELEMETRY"
+                        )
+                        if not ok:
+                            await websocket.send_text(json.dumps({"type": "safety_blocked", "cmd": cmd, "reason": reason}))
+                            continue
+                    elif cmd == "obd_send":
+                        raw_q = str(payload.get("query") or payload.get("cmd_hex") or "")
+                        auth_tok = payload.get("authorization_token")
+                        scope = set(payload.get("authorized_scope") or [])
+                        if raw_q:
+                            ok, reason = safety_guard.validate_command_safety(
+                                raw_q, explicit_authorization_token=auth_tok, authorized_scope=scope, context="WS_TELEMETRY"
+                            )
+                            if not ok:
+                                await websocket.send_text(json.dumps({"type": "safety_blocked", "cmd": cmd, "reason": reason}))
+                                continue
                     target_serial = payload.get("target_serial") or payload.get("serial") or payload.get("target_node")
                     await gateway_manager.route_to_esp32(payload, target_serial=target_serial)
             except json.JSONDecodeError:

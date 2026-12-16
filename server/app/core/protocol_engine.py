@@ -301,15 +301,21 @@ class ProtocolEngine:
             or (remaining_days is not None and remaining_days <= 0),
         }
 
-    @staticmethod
-    def _load_brand_catalog() -> Dict[str, Any]:
+    _BRAND_CATALOG_CACHE: Optional[Dict[str, Any]] = None
+
+    @classmethod
+    def _load_brand_catalog(cls) -> Dict[str, Any]:
+        if cls._BRAND_CATALOG_CACHE is not None:
+            return cls._BRAND_CATALOG_CACHE
         import json
         from pathlib import Path
 
         catalog_path = Path(__file__).resolve().parents[1] / "data" / "brand_pids_catalog.json"
         if not catalog_path.exists():
-            return {"brands": {}}
-        return json.loads(catalog_path.read_text(encoding="utf-8"))
+            cls._BRAND_CATALOG_CACHE = {"brands": {}}
+        else:
+            cls._BRAND_CATALOG_CACHE = json.loads(catalog_path.read_text(encoding="utf-8"))
+        return cls._BRAND_CATALOG_CACHE
 
     @staticmethod
     def _infer_year_from_vin(vin: str) -> Optional[int]:
