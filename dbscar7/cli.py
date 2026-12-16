@@ -65,11 +65,33 @@ def main() -> int:
     parser.add_argument("--kline-5baud", help="Execute 5-baud K-Line init via 60 09 <hex addr> (e.g. 33 or 01)")
     parser.add_argument("--kline", help="Send read-only K-Line hex payload via 61 2F")
     parser.add_argument("--read-pid", help="Read OBD-II Mode 01 PID via ISO 15765 CAN (e.g. 010C, 0105)")
-    parser.add_argument("--read-vin", action="store_true", help="Read vehicle VIN (read-only)")
-    parser.add_argument("--read-dtcs", action="store_true", help="Read stored OBD-II Mode 03 DTCs (read-only)")
+    parser.add_argument("--read-vin", action="store_true", help="Read vehicle VIN (Proprietary UDS 22 F1 90 first, OBD-II 09 02 fallback)")
+    parser.add_argument("--read-dtcs", action="store_true", help="Read DTCs (Proprietary UDS 19 02 FF first, OBD-II Mode 03 fallback)")
+    parser.add_argument("--vehicle", default="", help="Vehicle info (e.g. 'BMW E46 2002', 'VW Golf 2016') to resolve brand/era/allowed pins first")
+    parser.add_argument("--brand", default="", help="Explicit brand (e.g. vw, mercedes, bmw, renault, ford)")
+    parser.add_argument("--year", type=int, default=None, help="Vehicle model year (2000+)")
+    parser.add_argument("--vin", default="", help="17-char VIN")
     parser.add_argument("--raw", help="Send read-only Launch hex command+data (e.g. '2101', '2103', '2105')")
     parser.add_argument("--json", action="store_true", help="Print structured JSON output")
     args = parser.parse_args()
+
+    vehicle_plan = None
+    if args.vehicle or args.brand or args.vin:
+        from pathlib import Path
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+        from app.core.protocol_engine import ProtocolEngine
+        vehicle_plan = ProtocolEngine.resolve_vehicle_diagnostic_plan(
+            vehicle_text=args.vehicle,
+            brand=args.brand,
+            year=args.year,
+            vin=args.vin,
+        )
+        print(f"🧭 [PRÉ-ANÁLISE] {vehicle_plan['brand_name']} ({vehicle_plan.get('year') or 'Ano N/I'}) -> {vehicle_plan['era_label']}")
+        print(f"   Barramento: {vehicle_plan['primary_bus']} | Pinos permitidos: {vehicle_plan['allowed_obd_pins']} (Mux bloqueado: {vehicle_plan['blocked_mux_pins']})")
+        if args.pin is not None and args.pin in vehicle_plan.get("blocked_mux_pins", []):
+            print(f"🛑 BLOQUEIO DE MULTIPLEXADOR: Pino {args.pin} não existe/não é usado em {vehicle_plan['brand_name']} ({vehicle_plan['era_label']}). Pinos válidos: {vehicle_plan['allowed_obd_pins']}")
+            return 2
 
     if args.detect:
         devices = list_dbscar_usb_devices()
@@ -155,17 +177,32 @@ def main() -> int:
                 return 0 if resp else 1
 
             if args.read_vin:
-                vin = vci.get_vin_auto()
+                # 1º: Tentativa proprietária UDS (10 03 + 22 F1 90)
+                vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x10\x03")
+                resp_uds = vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x22\xF1\x90")
+                vin = decode_vin_bytes(resp_uds.data) if resp_uds and not resp_uds.is_error else None
+                source = "UDS_22F190"
+                # 2º: Fallback OBD-II (get_vin_auto / 09 02)
+                if not vin:
+                    source = "OBD2_FALLBACK"
+                    vin = vci.get_vin_auto()
                 if not vin:
                     resp = vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x09\x02")
                     vin = decode_vin_bytes(resp.data) if resp else None
-                print(f"VIN: {vin or 'NOT_AVAILABLE'}")
+                print(f"VIN ({source}): {vin or 'NOT_AVAILABLE'}")
                 return 0 if vin else 1
 
             if args.read_dtcs:
+                # 1º: Tentativa proprietária UDS (10 03 + 19 02 FF)
+                vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x10\x03")
+                resp_uds = vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x19\x02\xFF")
+                if resp_uds and not resp_uds.is_error and resp_uds.data and resp_uds.data[0] == 0x59:
+                    print(f"DTCs Proprietários UDS (19 02 FF): {resp_uds.data.hex(' ').upper()}")
+                    return 0
+                # 2º: Fallback OBD-II Modo 03
                 resp = vci.iso15765_send_recv(0x7E0, 0x7E8, b"\x03")
                 dtcs = decode_obd2_dtcs(resp.data) if resp else []
-                print(f"DTCs ({len(dtcs)}): {dtcs}")
+                print(f"DTCs [Fallback OBD-2 Modo 03] ({len(dtcs)}): {dtcs}")
                 return 0
 
             if args.raw:

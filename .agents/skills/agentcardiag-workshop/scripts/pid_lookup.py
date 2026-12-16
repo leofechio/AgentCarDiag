@@ -80,6 +80,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="AgentCarDiag Multi-Brand PID/DID/Pinout Lookup")
     parser.add_argument("--list-brands", action="store_true", help="List all cataloged brand groups")
     parser.add_argument("--brand", help="Show modules, PIDs/DIDs, protocols, and pins for a brand (e.g. vw, mercedes, bmw, ford, renault)")
+    parser.add_argument("--vehicle", help="Resolve brand, era (2000+), allowed OBD pins, and proprietary-first plan (e.g. 'BMW E46 2002')")
+    parser.add_argument("--year", type=int, help="Vehicle model year (2000+) used with --brand or --vehicle")
+    parser.add_argument("--vin", help="17-char VIN to resolve WMI brand and model year")
     parser.add_argument("--obd-std", action="store_true", help="Print standard SAE J1979 Mode 01 PID table")
     parser.add_argument("--uds-std", action="store_true", help="Print standard ISO 14229 UDS DID table")
     parser.add_argument("--search", help="Keyword search across all PIDs, DIDs, and brands (e.g. dpf, turbo, airbag, rail, vin)")
@@ -88,6 +91,47 @@ def main() -> int:
     args = parser.parse_args()
 
     catalog = load_catalog()
+
+    if args.vehicle or args.vin or (args.brand and args.year):
+        sys.path.insert(0, str(REPO_ROOT / "server"))
+        from app.core.protocol_engine import ProtocolEngine
+
+        plan = ProtocolEngine.resolve_vehicle_diagnostic_plan(
+            vehicle_text=args.vehicle or "",
+            brand=args.brand or "",
+            year=args.year,
+            vin=args.vin or "",
+        )
+        vlim = ProtocolEngine.check_vlinker_limitations(plan)
+        rec = ProtocolEngine.recommend_adapter(plan)
+        plan["vlinker_limitations"] = vlim
+        plan["adapter_recommendation"] = rec
+        if args.json:
+            print(json.dumps(plan, indent=2, ensure_ascii=False))
+        else:
+            print(f"\n=== Plano Proprietario-First: {plan['brand_name']} ({plan.get('year') or 'Ano N/I'}) ===")
+            print(f"Era / Plataforma   : {plan['era_label']}")
+            print(f"Barramento Primario: {plan['primary_bus']}")
+            print(f"Pinos Permitidos   : {plan['allowed_obd_pins']} (Mux bloqueado p/ {plan['blocked_mux_pins']})")
+            print(f"Prioridade         : {' -> '.join(plan['protocol_priority'])}")
+            print(f"Adaptador Ideal    : {rec['primary_adapter']} — {rec['reason']}")
+            print(f"Comandos 1o (OEM)  : {' | '.join(plan['proprietary_commands'])}")
+            print(f"Fallback OBD-2     : {' | '.join(plan['obd2_fallback_commands'])}")
+            if plan.get("notes"):
+                print(f"Nota Tecnica       : {plan['notes']}")
+            for w in vlim["warnings"]:
+                print(f"⚠️  [vLinker MC+]    : {w}")
+            if vlim["recommended_adapter"]:
+                print(f"🔁 [Usar Adaptador]: {vlim['recommended_adapter']}")
+            if plan.get("modules"):
+                print("\n[Modulos Aplicaveis]")
+                for m in plan["modules"]:
+                    print(f"  - {m['id']:<10} TX={m.get('tx','-'):<6} RX={m.get('rx','-'):<6} {m['name']}")
+            if plan.get("pids_dids"):
+                print("\n[PIDs / DIDs Proprietarios Prioritarios]")
+                for p in plan["pids_dids"]:
+                    print(f"  - {p['cmd']:<12} [{p['session']:<6}] ({p['module']}) -> {p['name']} [{p['unit']}]")
+        return 0
 
     if args.mux_pin:
         unknown = [p for p in args.mux_pin if p not in OBD_PIN_TO_LAUNCH_IO]

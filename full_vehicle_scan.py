@@ -210,7 +210,67 @@ async def run_kline_scan(kline_family: str) -> None:
         print(f"📑 Registro Pericial de Evidências salvo em: {ev_path}")
 
 
-async def run_scan(profile: str) -> None:
+async def run_scan(
+    profile: str,
+    vehicle: str = "",
+    brand: str = "",
+    year: Optional[int] = None,
+    vin: str = "",
+) -> None:
+    if vehicle or brand or vin:
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "server"))
+        from app.core.protocol_engine import ProtocolEngine
+
+        plan = ProtocolEngine.resolve_vehicle_diagnostic_plan(
+            vehicle_text=vehicle,
+            brand=brand,
+            year=year,
+            vin=vin,
+        )
+        print(f"🧭 [PRÉ-ANÁLISE] {plan['brand_name']} ({plan.get('year') or 'Ano N/I'}) -> {plan['era_label']}")
+        print(f"   Barramento: {plan['primary_bus']} | Pinos permitidos: {plan['allowed_obd_pins']} (Mux bloqueado: {plan['blocked_mux_pins']})")
+        print(f"   Prioridade: {' -> '.join(plan['protocol_priority'])}")
+        vlim = ProtocolEngine.check_vlinker_limitations(plan)
+        for w in vlim["warnings"]:
+            print(f"⚠️  [LIMITAÇÃO vLinker MC+] {w}")
+        if vlim["recommended_adapter"]:
+            print(f"🔁 [ADAPTADOR RECOMENDADO] {vlim['recommended_adapter']}")
+        print()
+
+        if plan.get("resolved"):
+            if plan["primary_bus"].startswith("KLINE"):
+                bkey = plan["brand_key"]
+                k_prof = "vag_kline_pin7" if bkey == "vw_audi_porsche" else ("bmw_e46_kline" if bkey == "bmw_mini" else "generic_kline_pin7")
+                await run_kline_scan(k_prof)
+                return
+            modules = [(f"{m['id']} {m['name']}", m["tx"], m["rx"]) for m in plan.get("modules", []) if "tx" in m and "rx" in m]
+            if modules:
+                print(f"🔍 Varredura Proprietária CAN ({plan['brand_key']} | {len(modules)} módulos exatos da montadora)...")
+                results = []
+                async with VLinkerBLE(protocol="6") as vl:
+                    atrv = await vl.cmd("ATRV", context="Tensão da bateria antes da varredura CAN")
+                    print(f"🔋 Tensão da Bateria (ATRV): {atrv}\n")
+                    for name, tx_id, rx_id in modules:
+                        info = await probe_can_module(vl, name, tx_id, rx_id)
+                        if info["alive"]:
+                            print(f"✅ [{tx_id} -> {rx_id}] {name}")
+                            print(f"   • PN/ID : {info['part_number_raw']}")
+                            if "NO DATA" not in str(info["sw_version_raw"]).upper():
+                                print(f"   • SW    : {info['sw_version_raw']}")
+                            if "NO DATA" not in str(info["system_name_raw"]).upper():
+                                print(f"   • Nome  : {info['system_name_raw']}")
+                            print(f"   • DTCs  : {info['dtcs_raw']}\n")
+                            results.append(info)
+                        else:
+                            print(f"⚪ [{tx_id} -> {rx_id}] {name}: Silencioso / Não equipado")
+                    await vl.restore_default_state()
+                    ev_path = vl.save_evidence_report(f"oem_scan_{plan['brand_key']}")
+                print(f"\n📊 Resumo: {len(results)}/{len(modules)} módulos responderam ativamente.")
+                print(f"📑 Registro Pericial de Evidências salvo em: {ev_path}")
+                return
+
     if profile in KLINE_PIN_TOPOLOGY:
         await run_kline_scan(profile)
         return
@@ -250,8 +310,12 @@ def main() -> None:
         default="powertrain",
         help="Família de módulos CAN ou K-Line a sondar",
     )
+    parser.add_argument("--vehicle", default="", help="Dados do veículo (ex: 'VW Golf 2016', 'BMW E46 2002', 'Sprinter W910 2020')")
+    parser.add_argument("--brand", default="", help="Montadora explícita (ex: vw, mercedes, bmw, renault, ford)")
+    parser.add_argument("--year", type=int, default=None, help="Ano do veículo (2000+)")
+    parser.add_argument("--vin", default="", help="VIN de 17 caracteres")
     args = parser.parse_args()
-    asyncio.run(run_scan(args.profile))
+    asyncio.run(run_scan(args.profile, vehicle=args.vehicle, brand=args.brand, year=args.year, vin=args.vin))
 
 
 if __name__ == "__main__":

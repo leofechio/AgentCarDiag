@@ -715,16 +715,21 @@ def parse_kwp_or_can_pid_bytes(raw_resp: str, expected_reply_hex: str) -> List[i
 # 2. HANDSHAKE CIRÚRGICO CORRIGIDO (NÃO FORÇA CAN QUANDO ESTIVER EM K-LINE)
 # ==============================================================================
 
-async def run_quick_handshake(vl: VLinkerBLE) -> Dict[str, Any]:
+async def run_quick_handshake(vl: VLinkerBLE, vehicle_plan: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
-    Handshake cirúrgico protocolo-consciente:
-    1. Lê ATRV (Tensão da bateria no Pino 16).
-    2. Identifica e confirma automaticamente o protocolo real (CAN vs K-Line ISO 9141 / KWP 5-Baud / KWP Fast).
-    3. Se for CAN: aplica filtro físico ATSH 7E0 + ATCRA 7E8 e lê VIN (0902 / 22F190) + DTCs (03).
-    4. Se for K-Line: NÃO envia ATSH 7E0 nem ATCRA 7E8! Mantém o barramento K-Line vivo (Pino 7) e lê
-       VIN via 09 02 (com fallback KWP 1A 90 / Bloco VAG 21 81) + DTCs via Modo 03 (com fallback KWP 18 00 FF 00 / 07).
-    5. Salva o Registro Pericial de Evidências automaticamente.
+    Handshake cirúrgico protocolo-consciente (PRIORIDADE PROPRIETÁRIA -> FALLBACK OBD-2):
+    1. Se houver vehicle_plan (marca/ano/VIN), interpreta a montadora/era antes de tocar o barramento.
+    2. Lê ATRV (Tensão da bateria no Pino 16).
+    3. Confirma o protocolo real (CAN vs K-Line) sem chaveamento sem sentido.
+    4. Tenta PRIMEIRO comunicação proprietária OEM (UDS 10 03 / 22 F1 90 / 22 F1 87 / 19 02 FF,
+       KWP-on-CAN 10 C0 / 21 80 / 17 FF 00, ou K-Line KWP 10 89 / 1A 90 / 1A 9B / 18 00 FF 00).
+    5. Usa OBD-2 padrão (09 02 / 03) APENAS como fallback caso o protocolo proprietário não responda.
+    6. Salva o Registro Pericial de Evidências automaticamente.
     """
+    def _is_err(resp: str) -> bool:
+        up = (resp or "").upper()
+        return not up.strip() or any(err in up for err in ("NO DATA", "ERROR", "7F", "?"))
+
     atrv = await vl.cmd("ATRV", context="Leitura de tensão da bateria (Pino 16 OBD-II)")
 
     # Se o usuário não travou um protocolo específico ou se ainda não foi confirmado, detecta automaticamente
@@ -742,25 +747,57 @@ async def run_quick_handshake(vl: VLinkerBLE) -> Dict[str, Any]:
             "physical_pins": vl.active_physical_pins,
         }
 
-    if vl.is_kline:
-        # MODO K-LINE (ISO 9141-2 / KWP2000) — PROIBIDO USAR ATSH 7E0 / ATCRA 7E8!
-        r_vin = await vl.cmd("09 02", timeout=5.0, context="Leitura de VIN Modo 09 02 em K-Line")
-        if any(err in r_vin.upper() for err in ("NO DATA", "ERROR", "7F", "?")):
-            # Fallback KWP2000 ReadEcuIdentification (1A 90 = VIN, 1A 9B = VAG Part Number)
-            r_vin_kwp = await vl.cmd("1A 90", timeout=4.0, context="Fallback VIN KWP2000 (1A 90)")
-            if "5A 90" in r_vin_kwp.upper() or "5A90" in r_vin_kwp.replace(" ", "").upper():
-                r_vin = r_vin_kwp
-            else:
-                r_id_kwp = await vl.cmd("1A 9B", timeout=4.0, context="Fallback Identificação ECU KWP2000 (1A 9B)")
-                if "5A 9B" in r_id_kwp.upper():
-                    r_vin = f"[ECU ID KWP 1A9B] {r_id_kwp}"
+    brand_key = (vehicle_plan or {}).get("brand_key")
+    prio = (vehicle_plan or {}).get("protocol_priority", [])
+    primary_bus = (vehicle_plan or {}).get("primary_bus", "")
+    comm_mode = "PROPRIETARY"
 
-        r_dtc = await vl.cmd("03", timeout=5.0, context="Leitura de DTCs Modo 03 em K-Line")
-        if any(err in r_dtc.upper() for err in ("NO DATA", "ERROR", "7F")):
-            # Fallback KWP2000 ReadDiagnosticTroubleCodesByStatus (18 00 FF 00)
-            r_dtc_kwp = await vl.cmd("18 00 FF 00", timeout=4.0, context="Fallback DTCs KWP2000 (18 00 FF 00)")
-            if "58" in r_dtc_kwp.upper():
-                r_dtc = r_dtc_kwp
+    if primary_bus == "J1850_PWM_SCP" or "FORD_SCP_C4_10_F1" in prio:
+        # MODO FORD SCP (SAE J1850 PWM — ATSP1, Header C4 10 F1 -> PCM 0x10)
+        await vl.cmd("ATSP1", timeout=2.5, context="[1º Proprietário Ford SCP] Selecionando J1850 PWM (ATSP1)")
+        await vl.cmd("ATSH C4 10 F1", timeout=2.0, context="[1º Proprietário Ford SCP] Header físico PCM (C4 10 F1)")
+        r_vin = await vl.cmd("22 11 72", timeout=3.0, context="[1º Proprietário Ford SCP] Tensão VPWR PCM (22 11 72)")
+        r_dtc = await vl.cmd("13 FF 00", timeout=3.5, context="[1º Proprietário Ford SCP] DTCs PCM (13 FF 00)")
+        if _is_err(r_dtc):
+            r_dtc_17 = await vl.cmd("17 FF 00", timeout=3.5, context="[1º Proprietário Ford SCP] DTCs Status PCM (17 FF 00)")
+            if not _is_err(r_dtc_17):
+                r_dtc = r_dtc_17
+        if _is_err(r_vin):
+            comm_mode = "OBD2_FALLBACK"
+            r_vin = await vl.cmd("09 02", timeout=3.5, context="[Fallback OBD-2] VIN Modo 09 02")
+        if _is_err(r_dtc):
+            comm_mode = "OBD2_FALLBACK"
+            r_dtc = await vl.cmd("03", timeout=3.5, context="[Fallback OBD-2] DTCs Modo 03")
+    elif vl.is_kline:
+        # MODO K-LINE (ISO 9141-2 / KWP2000) — PROIBIDO USAR ATSH 7E0 / ATCRA 7E8!
+        if brand_key == "vw_audi_porsche" or "KWP2000_10_89" in prio:
+            await vl.cmd("10 89", timeout=3.5, context="Sessão Proprietária VAG KWP2000 (10 89)")
+
+        # 1º: Identificação Proprietária KWP2000 (1A 90 VIN -> 1A 9B Part Number -> 1A 80 ID)
+        r_vin = await vl.cmd("1A 90", timeout=4.0, context="[1º Proprietário] VIN KWP2000 (1A 90)")
+        if _is_err(r_vin):
+            r_id_kwp = await vl.cmd("1A 9B", timeout=4.0, context="[1º Proprietário] Identificação ECU KWP2000 (1A 9B)")
+            if not _is_err(r_id_kwp):
+                r_vin = f"[ECU ID KWP 1A9B] {r_id_kwp}"
+            else:
+                r_id_80 = await vl.cmd("1A 80", timeout=4.0, context="[1º Proprietário] Identificação Geral KWP2000 (1A 80)")
+                if not _is_err(r_id_80):
+                    r_vin = f"[ECU ID KWP 1A80] {r_id_80}"
+                else:
+                    # 2º: Fallback OBD-II (09 02)
+                    comm_mode = "OBD2_FALLBACK"
+                    r_vin = await vl.cmd("09 02", timeout=5.0, context="[Fallback OBD-2] Leitura de VIN Modo 09 02 em K-Line")
+
+        # 1º: DTCs Proprietários KWP2000 (18 00 FF 00 -> 17 FF 00)
+        r_dtc = await vl.cmd("18 00 FF 00", timeout=4.0, context="[1º Proprietário] DTCs KWP2000 (18 00 FF 00)")
+        if _is_err(r_dtc):
+            r_dtc_17 = await vl.cmd("17 FF 00", timeout=4.0, context="[1º Proprietário] DTCs KWP2000 (17 FF 00)")
+            if not _is_err(r_dtc_17):
+                r_dtc = r_dtc_17
+            else:
+                # 2º: Fallback OBD-II (Modo 03)
+                comm_mode = "OBD2_FALLBACK"
+                r_dtc = await vl.cmd("03", timeout=5.0, context="[Fallback OBD-2] Leitura de DTCs Modo 03 em K-Line")
     else:
         # MODO CAN (ISO 15765-4 11-bit / 29-bit)
         if vl.active_protocol_family == "CAN_29B":
@@ -768,28 +805,55 @@ async def run_quick_handshake(vl: VLinkerBLE) -> Dict[str, Any]:
         else:
             await vl.set_can_target("7E0", "7E8")
 
-        r_vin = await vl.cmd("09 02", timeout=3.5, context="Leitura de VIN Modo 09 02 em CAN")
-        if any(err in r_vin.upper() for err in ("NO DATA", "ERROR", "7F")):
-            r_vin = await vl.cmd("22 F1 90", timeout=3.5, context="Fallback VIN UDS (22 F1 90) em CAN")
-        r_dtc = await vl.cmd("03", timeout=3.5, context="Leitura de DTCs Modo 03 em CAN")
+        use_kwp_on_can_first = brand_key == "renault_dacia" and "KWP_ON_CAN_10_C0" in prio
+
+        if use_kwp_on_can_first:
+            await vl.cmd("10 C0", timeout=2.5, context="[1º Proprietário Renault] Sessão KWP-on-CAN (10 C0)")
+            r_vin = await vl.cmd("21 80", timeout=3.0, context="[1º Proprietário Renault] ID ECU KWP-on-CAN (21 80)")
+            r_dtc = await vl.cmd("17 FF 00", timeout=3.0, context="[1º Proprietário Renault] DTCs KWP-on-CAN (17 FF 00)")
+        else:
+            # 1º: Sessão Estendida UDS + Identificação Proprietária (22 F1 90 / 22 F1 87)
+            await vl.cmd("10 03", timeout=2.5, context="[1º Proprietário] Sessão Estendida UDS (10 03)")
+            r_vin = await vl.cmd("22 F1 90", timeout=3.5, context="[1º Proprietário] VIN UDS (22 F1 90)")
+            if _is_err(r_vin):
+                r_pn = await vl.cmd("22 F1 87", timeout=3.0, context="[1º Proprietário] Part Number UDS (22 F1 87)")
+                if not _is_err(r_pn):
+                    r_vin = f"[UDS PN 22F187] {r_pn}"
+            r_dtc = await vl.cmd("19 02 FF", timeout=3.5, context="[1º Proprietário] DTCs UDS (19 02 FF)")
+
+        # 2º: Fallback OBD-II (09 02 / 03) somente se o canal proprietário falhar
+        if _is_err(r_vin):
+            comm_mode = "OBD2_FALLBACK"
+            r_vin = await vl.cmd("09 02", timeout=3.5, context="[Fallback OBD-2] Leitura de VIN Modo 09 02 em CAN")
+        if _is_err(r_dtc):
+            comm_mode = "OBD2_FALLBACK"
+            r_dtc = await vl.cmd("03", timeout=3.5, context="[Fallback OBD-2] Leitura de DTCs Modo 03 em CAN")
+
         await vl.restore_default_state()
 
     ev_path = vl.save_evidence_report("handshake_evidence")
 
     print("=" * 76)
-    print("🩺 HANDSHAKE CIRÚRGICO PERICIAL (PROTOCOLO-CONSCIENTE)")
+    print("🩺 HANDSHAKE CIRÚRGICO PERICIAL (PROPRIETÁRIO 1º -> FALLBACK OBD-2)")
     print("=" * 76)
+    if vehicle_plan and vehicle_plan.get("resolved"):
+        print(f"🚗 Veículo Resolvido      : {vehicle_plan['brand_name']} ({vehicle_plan.get('year') or 'Ano N/I'})")
+        print(f"🧭 Era / Barramento       : {vehicle_plan['era_label']} | {vehicle_plan['primary_bus']}")
+        print(f"🔒 Pinos Permitidos       : {vehicle_plan['allowed_obd_pins']} (Mux bloqueado p/ {vehicle_plan['blocked_mux_pins']})")
     print(f"🔋 Tensão OBD-II (ATRV)   : {atrv}")
     print(f"📡 Protocolo Confirmado   : [{vl.active_protocol_code}] {vl.active_protocol_name} ({vl.active_protocol_family})")
     print(f"🔌 Pinos Físicos Ativos   : {vl.active_physical_pins}")
+    print(f"⚙️  Modo Efetivo          : {comm_mode}")
     print(f"🆔 Resposta VIN / ID ECU  : {r_vin}")
-    print(f"🚨 DTCs Motor (Modo 03/KWP): {r_dtc}")
+    print(f"🚨 DTCs Motor (OEM/OBD-2) : {r_dtc}")
     print(f"📑 Registro de Evidências : {ev_path}")
     print("=" * 76)
 
     return {
         "battery_voltage": atrv,
         "protocol": proto_info,
+        "communication_mode": comm_mode,
+        "vehicle_plan": vehicle_plan,
         "vin_raw": r_vin,
         "dtc_raw": r_dtc,
         "evidence_file": str(ev_path),
@@ -940,18 +1004,58 @@ async def main() -> None:
     parser.add_argument("--init-kwp-fast", action="store_true", help="Inicializa exclusivamente KWP2000 Fast Init (ATSP5)")
     parser.add_argument("--kline-addr", default="10", help="Endereço físico do módulo K-Line em hex (default: 10=Motor, 28=ABS VAG, 58=Airbag VAG, 12=DME BMW)")
     parser.add_argument("--kline-pin", type=int, default=7, help="Pino OBD-II da K-Line do módulo (default: 7; alerta se for pino multiplexado 1, 3, 8, 9, 12, 13)")
+    parser.add_argument("--vehicle", default="", help="Dados do veículo (ex: 'BMW E46 2002', 'VW Golf 2016', 'Sprinter W910 2020') para resolver montadora/era/PIDs antes de conectar")
+    parser.add_argument("--brand", default="", help="Montadora explícita (ex: vw, mercedes, bmw, renault, ford)")
+    parser.add_argument("--year", type=int, default=None, help="Ano do veículo (2000+)")
+    parser.add_argument("--vin", default="", help="VIN de 17 caracteres para identificar montadora e ano")
     parser.add_argument("--show-kline-pins", action="store_true", help="Exibe tabela técnica separando K-Line Pino 7 de K-Line multiplexada em outros pinos")
     parser.add_argument("cmds", nargs="*", help="Comandos AT/OBD/UDS/KWP a enviar")
     args = parser.parse_args()
+
+    vehicle_plan: Optional[Dict[str, Any]] = None
+    effective_proto = args.proto
+    if args.vehicle or args.brand or args.vin:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "server"))
+        from app.core.protocol_engine import ProtocolEngine
+        vehicle_plan = ProtocolEngine.resolve_vehicle_diagnostic_plan(
+            vehicle_text=args.vehicle,
+            brand=args.brand,
+            year=args.year,
+            vin=args.vin,
+        )
+        print(f"🧭 [PRÉ-ANÁLISE] {vehicle_plan['brand_name']} ({vehicle_plan.get('year') or 'Ano N/I'}) -> {vehicle_plan['era_label']}")
+        print(f"   Barramento: {vehicle_plan['primary_bus']} | Pinos permitidos: {vehicle_plan['allowed_obd_pins']} | Prioridade: {' -> '.join(vehicle_plan['protocol_priority'])}")
+        vlim = ProtocolEngine.check_vlinker_limitations(
+            vehicle_plan,
+            target_pin=args.kline_pin if (args.test_kline or args.init_iso9141 or args.init_kwp_5baud or args.init_kwp_fast or args.kline_pin != 7) else None,
+        )
+        for w in vlim["warnings"]:
+            print(f"⚠️  [LIMITAÇÃO vLinker MC+] {w}")
+        if vlim["recommended_adapter"]:
+            print(f"🔁 [ADAPTADOR RECOMENDADO] {vlim['recommended_adapter']}")
+        if vlim["blocked"]:
+            print("🛑 Operação bloqueada no vLinker MC+ para evitar tentativa impossível. Use o adaptador recomendado acima.")
+            return
+        if effective_proto == "0" and vehicle_plan.get("resolved"):
+            bus = vehicle_plan.get("primary_bus", "")
+            if bus == "J1850_PWM_SCP":
+                effective_proto = "1"
+            elif bus.startswith("KLINE"):
+                effective_proto = "5"
+            elif bus == "CAN_29B_500K":
+                effective_proto = "7"
+            elif bus.startswith("CAN_11B"):
+                effective_proto = "6"
 
     if args.show_kline_pins:
         print_kline_pin_topology_guide()
         if not any([args.handshake, args.detect_protocol, args.test_can, args.test_kline, args.init_iso9141, args.init_kwp_5baud, args.init_kwp_fast, args.cmds]):
             return
 
-    async with VLinkerBLE(protocol=args.proto) as vl:
+    async with VLinkerBLE(protocol=effective_proto) as vl:
         if args.handshake:
-            await run_quick_handshake(vl)
+            await run_quick_handshake(vl, vehicle_plan=vehicle_plan)
             return
 
         if args.detect_protocol:

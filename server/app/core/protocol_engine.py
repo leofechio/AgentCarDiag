@@ -301,5 +301,356 @@ class ProtocolEngine:
             or (remaining_days is not None and remaining_days <= 0),
         }
 
+    @staticmethod
+    def _load_brand_catalog() -> Dict[str, Any]:
+        import json
+        from pathlib import Path
+
+        catalog_path = Path(__file__).resolve().parents[1] / "data" / "brand_pids_catalog.json"
+        if not catalog_path.exists():
+            return {"brands": {}}
+        return json.loads(catalog_path.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _infer_year_from_vin(vin: str) -> Optional[int]:
+        if len(vin) < 10:
+            return None
+        code = vin[9].upper()
+        vin_year_map = {
+            "Y": 2000, "1": 2001, "2": 2002, "3": 2003, "4": 2004,
+            "5": 2005, "6": 2006, "7": 2007, "8": 2008, "9": 2009,
+            "A": 2010, "B": 2011, "C": 2012, "D": 2013, "E": 2014,
+            "F": 2015, "G": 2016, "H": 2017, "J": 2018, "K": 2019,
+            "L": 2020, "M": 2021, "N": 2022, "P": 2023, "R": 2024,
+            "S": 2025, "T": 2026, "V": 2027, "W": 2028, "X": 2029,
+        }
+        return vin_year_map.get(code)
+
+    @staticmethod
+    def _infer_brand_from_vin(vin: str) -> Optional[str]:
+        if len(vin) < 3:
+            return None
+        wmi = vin[:3].upper()
+        wmi_map = {
+            "WVW": "vw_audi_porsche", "WV1": "vw_audi_porsche", "WV2": "vw_audi_porsche",
+            "9BW": "vw_audi_porsche", "8AW": "vw_audi_porsche", "3VW": "vw_audi_porsche",
+            "WAU": "vw_audi_porsche", "WA1": "vw_audi_porsche", "TRU": "vw_audi_porsche",
+            "TMB": "vw_audi_porsche", "TMP": "vw_audi_porsche", "VSS": "vw_audi_porsche",
+            "WP0": "vw_audi_porsche", "WP1": "vw_audi_porsche",
+            "WDB": "mercedes_benz", "WDF": "mercedes_benz", "WDD": "mercedes_benz",
+            "W1V": "mercedes_benz", "W1N": "mercedes_benz", "W1K": "mercedes_benz",
+            "VSA": "mercedes_benz", "8AC": "mercedes_benz",
+            "WBA": "bmw_mini", "WBS": "bmw_mini", "WMW": "bmw_mini", "WBX": "bmw_mini",
+            "WF0": "ford", "1FA": "ford", "1FM": "ford", "1FT": "ford",
+            "9BF": "ford", "8AF": "ford", "MAJ": "ford",
+            "VF1": "renault_dacia", "UU1": "renault_dacia", "93Y": "renault_dacia", "8A1": "renault_dacia",
+            "VF3": "psa_stellantis", "VF7": "psa_stellantis", "VR3": "psa_stellantis", "VR7": "psa_stellantis",
+            "936": "psa_stellantis", "8AD": "psa_stellantis", "953": "psa_stellantis", "8A7": "psa_stellantis",
+            "W0L": "psa_stellantis",
+            "ZFA": "fiat_alfa_jeep", "ZAR": "fiat_alfa_jeep", "9BD": "fiat_alfa_jeep",
+            "8AP": "fiat_alfa_jeep", "1J4": "fiat_alfa_jeep", "1C4": "fiat_alfa_jeep", "988": "fiat_alfa_jeep",
+            "JT1": "toyota_lexus", "JTD": "toyota_lexus", "9BR": "toyota_lexus",
+            "8AJ": "toyota_lexus", "4T1": "toyota_lexus", "SB1": "toyota_lexus",
+            "KMH": "hyundai_kia", "KM8": "hyundai_kia", "9BH": "hyundai_kia", "TMA": "hyundai_kia",
+            "5NP": "hyundai_kia", "KNA": "hyundai_kia", "KND": "hyundai_kia", "KNM": "hyundai_kia", "U5Y": "hyundai_kia",
+            "JHM": "asian_other", "JN1": "asian_other", "JMZ": "asian_other", "JA3": "asian_other", "JS1": "asian_other",
+            "YV1": "volvo_jlr_gm", "SAL": "volvo_jlr_gm", "SAJ": "volvo_jlr_gm", "1G1": "volvo_jlr_gm", "9BG": "volvo_jlr_gm",
+        }
+        return wmi_map.get(wmi)
+
+    @classmethod
+    def resolve_vehicle_diagnostic_plan(
+        cls,
+        vehicle_text: str = "",
+        brand: str = "",
+        year: Optional[int] = None,
+        vin: str = "",
+    ) -> Dict[str, Any]:
+        """
+        Interprets vehicle data (brand, model/chassis, year, VIN) FIRST before touching OBD-II/multiplexer:
+        1. Identifies brand group & model/era (2000..present).
+        2. Locks exact bus & allowed OBD pins (prevents pointless multiplexer switching).
+        3. Orders Proprietary OEM communication FIRST, with generic OBD-II strictly as fallback.
+        """
+        import re
+
+        catalog = cls._load_brand_catalog()
+        brands = catalog.get("brands", {})
+        blob = f"{brand} {vehicle_text}".strip().lower()
+
+        # 1. Extract year from text or VIN if not explicitly given
+        resolved_year = year
+        if resolved_year is None and blob:
+            m_year = re.search(r"\b(20[0-3][0-9])\b", blob)
+            if m_year:
+                resolved_year = int(m_year.group(1))
+        if resolved_year is None and vin:
+            resolved_year = cls._infer_year_from_vin(vin.strip())
+
+        # Chassis/platform heuristics when year is omitted
+        if resolved_year is None:
+            if any(k in blob for k in ("e46", "e39", "e53", "r50", "mk4", "golf 4", "b5", "w203", "w211", "w901", "w903", "punto 188", "stilo", "clio 2")):
+                resolved_year = 2003
+            elif any(k in blob for k in ("w910", "mqb", "mk7", "mk8", "g20", "f30", "megane 4", "clio 5", "renegade", "compass")):
+                resolved_year = 2018
+
+        # 2. Resolve brand_key from VIN WMI or aliases/model keywords
+        brand_key = None
+        if vin:
+            brand_key = cls._infer_brand_from_vin(vin.strip())
+
+        model_brand_hints = {
+            "vw_audi_porsche": ["golf", "polo", "passat", "tiguan", "jetta", "amarok", "taos", "a3", "a4", "a6", "q5", "leon", "ibiza", "octavia", "cayenne", "macan", "911", "mqb", "dcm6.2v", "dq500", "dq200"],
+            "mercedes_benz": ["sprinter", "vito", "viano", "w639", "w910", "w906", "w903", "w203", "w204", "w211", "w212", "cla", "gla", "glc", "om651", "om646", "crd3"],
+            "bmw_mini": ["bmw", "mini", "e46", "e39", "e53", "e90", "f30", "g20", "ms43", "dme", "dde", "cooper"],
+            "ford": ["ford", "focus", "fiesta", "mondeo", "ranger", "transit", "duratorq", "ecosport", "ka", "mustang", "kuga", "ecoboost"],
+            "renault_dacia": ["renault", "dacia", "megane", "clio", "scenic", "captur", "kangoo", "trafic", "master", "duster", "sandero", "logan"],
+            "psa_stellantis": ["peugeot", "citroen", "citroën", "ds", "opel", "vauxhall", "206", "207", "208", "307", "308", "3008", "partner", "berlingo", "boxer", "jumper", "corsa", "astra", "puretech", "bluehdi"],
+            "fiat_alfa_jeep": ["fiat", "alfa", "jeep", "ducato", "punto", "palio", "uno", "argo", "cronos", "toro", "strada", "renegade", "compass", "500", "stilo", "147", "giulietta"],
+            "toyota_lexus": ["toyota", "lexus", "corolla", "hilux", "yaris", "rav4", "prius", "camry", "sw4", "auris"],
+            "hyundai_kia": ["hyundai", "kia", "genesis", "i30", "tucson", "santa fe", "hb20", "creta", "sportage", "sorento", "ceed", "picanto"],
+            "asian_other": ["honda", "nissan", "mazda", "mitsubishi", "suzuki", "civic", "hr-v", "qashqai", "x-trail", "cx-5", "l200", "swift", "vitara"],
+            "volvo_jlr_gm": ["volvo", "land rover", "range rover", "l494", "jaguar", "chevrolet", "gm", "xc60", "xc90", "evoque", "onix", "cruze", "s10"],
+        }
+
+        if not brand_key and blob:
+            if blob in brands:
+                brand_key = blob
+            else:
+                for bkey, binfo in brands.items():
+                    if any(re.search(rf"\b{re.escape(a.lower())}\b", blob) for a in binfo.get("aliases", [])):
+                        brand_key = bkey
+                        break
+            if not brand_key:
+                for bkey, hints in model_brand_hints.items():
+                    if any(h in blob for h in hints):
+                        brand_key = bkey
+                        break
+
+        if not brand_key or brand_key not in brands:
+            return {
+                "resolved": False,
+                "brand_key": None,
+                "brand_name": "Unknown / Generic",
+                "year": resolved_year,
+                "era_label": "Generic Fallback",
+                "primary_bus": "AUTO",
+                "allowed_obd_pins": [6, 14, 7],
+                "blocked_mux_pins": [1, 2, 3, 8, 9, 10, 11, 12, 13],
+                "protocol_priority": ["UDS_10_03", "KWP2000_FAST", "OBD2_FALLBACK"],
+                "proprietary_commands": ["10 03", "22 F1 90", "22 F1 87", "19 02 FF"],
+                "obd2_fallback_commands": ["09 02", "03", "01 00"],
+                "modules": [],
+                "pids_dids": [],
+                "notes": "Montadora nao identificada no texto/VIN; tentar UDS/KWP proprietario no barramento padrao antes de OBD-2.",
+            }
+
+        binfo = brands[brand_key]
+        era_profiles = binfo.get("era_profiles", [])
+        selected_era = None
+        if era_profiles:
+            target_year = resolved_year if resolved_year is not None else 2016
+            for ep in era_profiles:
+                y0, y1 = ep.get("years", [2000, 2030])
+                if y0 <= target_year <= y1:
+                    selected_era = ep
+                    break
+            if selected_era is None:
+                selected_era = era_profiles[-1]
+
+        primary_bus = selected_era["primary_bus"] if selected_era else "CAN_11B_500K"
+        allowed_pins = selected_era["allowed_obd_pins"] if selected_era else [6, 14]
+        all_mux_pins = sorted(OBD_PIN_TO_LAUNCH_IO.keys())
+        blocked_pins = [p for p in all_mux_pins if p not in allowed_pins and p != 4]
+
+        # Filter modules relevant to the resolved bus (prevents sending CAN IDs on K-Line era or vice-versa)
+        is_kline_era = primary_bus.startswith("KLINE")
+        filtered_modules = []
+        for m in binfo.get("modules", []):
+            if is_kline_era:
+                if "kline_addr" in m or "kline_pin" in m:
+                    filtered_modules.append(m)
+            else:
+                if "tx" in m and "rx" in m:
+                    filtered_modules.append(m)
+        if not filtered_modules:
+            filtered_modules = binfo.get("modules", [])
+
+        # Filter proprietary PIDs/DIDs relevant to the era
+        all_pids = binfo.get("pids_dids", [])
+        if is_kline_era:
+            era_pids = [p for p in all_pids if p.get("session", "").startswith(("10 89", "10 C0", "KWP", "DS2")) or p.get("cmd", "").startswith(("18", "21", "1A", "17"))]
+        else:
+            era_pids = [p for p in all_pids if not p.get("session", "").startswith("10 89")]
+        if not era_pids:
+            era_pids = all_pids
+
+        # Build proprietary-first command sequence
+        if primary_bus == "J1850_PWM_SCP":
+            prop_cmds = ["ATSH C4 10 F1", "13 FF 00", "22 02 00", "22 11 72", "22 11 65"]
+        elif is_kline_era:
+            prop_cmds = ["10 89", "1A 90", "1A 9B", "18 00 FF 00"] if brand_key == "vw_audi_porsche" else ["1A 90", "1A 80", "18 00 FF 00", "17 FF 00"]
+        elif brand_key == "renault_dacia" and (resolved_year or 2010) <= 2013:
+            prop_cmds = ["10 C0", "21 80", "17 FF 00", "10 03", "22 F1 90", "19 02 FF"]
+        else:
+            prop_cmds = ["10 03", "22 F1 90", "22 F1 87", "19 02 FF"]
+
+        return {
+            "resolved": True,
+            "brand_key": brand_key,
+            "brand_name": binfo.get("display_name", brand_key),
+            "year": resolved_year,
+            "era_label": selected_era.get("label", "") if selected_era else "",
+            "primary_bus": primary_bus,
+            "allowed_obd_pins": allowed_pins,
+            "blocked_mux_pins": blocked_pins,
+            "protocol_priority": selected_era.get("proprietary_priority", ["UDS_10_03", "OBD2_FALLBACK"]) if selected_era else ["UDS_10_03", "OBD2_FALLBACK"],
+            "proprietary_commands": prop_cmds,
+            "obd2_fallback_commands": ["09 02", "03", "01 00"],
+            "modules": filtered_modules,
+            "pids_dids": era_pids,
+            "notes": selected_era.get("notes", "") if selected_era else "",
+            "engineering_notes": binfo.get("engineering_notes", []),
+        }
+
+    @classmethod
+    def check_vlinker_limitations(
+        cls,
+        vehicle_plan: Dict[str, Any],
+        target_pin: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """
+        Enforces exact hardware limits of Vgate vLinker MC+ BLE (ELM327/STN):
+        - K-Line transceiver exists ONLY on OBD-II Pin 7 (no K-Line multiplexer).
+        - No VAG KWP1281, no Mercedes W639/EDC16 proprietary CDI/DPF KW2000, no J2534 PassThru, no CAN-FD/DoIP.
+        Returns whether vLinker is blocked/limited and which adapter to use instead.
+        """
+        bkey = vehicle_plan.get("brand_key")
+        year = vehicle_plan.get("year")
+        primary_bus = vehicle_plan.get("primary_bus", "")
+        allowed_pins = vehicle_plan.get("allowed_obd_pins", [])
+        era_label = vehicle_plan.get("era_label", "")
+
+        warnings: List[str] = []
+        blocked = False
+        recommended_adapter = None
+
+        # 1. Explicit target_pin outside Pin 7 on K-Line
+        if target_pin is not None and target_pin != 7 and primary_bus.startswith("KLINE"):
+            blocked = True
+            recommended_adapter = "Launch DBScar VII (dbscar7/cli.py --pin {pin}) ou cabo ponte/DS150E".format(pin=target_pin)
+            warnings.append(
+                f"vLinker MC+ possui transceiver K-Line APENAS no Pino 7 (não multiplexa Pino {target_pin})."
+            )
+
+        # 2. K-Line Multiplexed Era (BMW E46 Pin 8, Fiat Pins 1/3/9/12/13, Mercedes W203/W211/W901-904 Pins 9/11/12/13)
+        non_pin7_kline = [p for p in allowed_pins if p not in (6, 14, 7, 2, 10)]
+        if primary_bus == "KLINE_MUX" and non_pin7_kline:
+            warnings.append(
+                f"{vehicle_plan.get('brand_name')} ({era_label}): vLinker MC+ lê APENAS módulos no Pino 7 (Motor/Câmbio). "
+                f"Módulos nos pinos {non_pin7_kline} (ABS/Airbag/Carroceria) são inacessíveis no vLinker — use Launch DBScar VII (60 1E)."
+            )
+            recommended_adapter = "Launch DBScar VII (multiplexador físico 60 1E)"
+
+        # 3. Mercedes W639 / Vito / Sprinter pre-2010 EDC16 proprietary CDI/DPF limitation
+        if bkey == "mercedes_benz" and year is not None and year <= 2009:
+            warnings.append(
+                "Mercedes W639 / Vito / Sprinter (<=2009): vLinker MC+ lê apenas OBD-II genérico (7E0->7E8) e módulo 784->785; "
+                "NÃO acessa leitura proprietária CDI/DPF (mbar/fuligem/regeneração). Não desperdice varredura — use Launch DBScar VII (ou SM2 Pro/Xentry)."
+            )
+            recommended_adapter = "Launch DBScar VII (dbscar7/cli.py) ou SM2 Pro / Xentry J2534"
+
+        # 4. VAG 2000-2004 KWP1281 legacy modules
+        if bkey == "vw_audi_porsche" and year is not None and year <= 2004:
+            warnings.append(
+                "VAG 2000-2004: vLinker MC+ suporta apenas KWP2000 (ATSP4/5) no Pino 7; módulos legados em KWP1281 exigem Launch DBScar VII (60 09) ou cabo KKL/VCDS."
+            )
+            if not recommended_adapter:
+                recommended_adapter = "Launch DBScar VII (60 09 KWP1281)"
+
+        # 5. CAN-FD / DoIP modern vehicles (2021+)
+        if year is not None and year >= 2021 and bkey in ("vw_audi_porsche", "bmw_mini", "mercedes_benz", "volvo_jlr_gm"):
+            warnings.append(
+                "Veículo 2021+: vLinker MC+ não suporta CAN-FD nem DoIP Ethernet; se módulos mais novos não responderem em CAN 500k, use Launch DBScar VII (CAN-FD) ou interface DoIP/J2534."
+            )
+
+        return {
+            "vlinker_supported": not blocked,
+            "blocked": blocked,
+            "partial_coverage": bool(warnings) and not blocked,
+            "warnings": warnings,
+            "recommended_adapter": recommended_adapter,
+        }
+
+    @classmethod
+    def recommend_adapter(
+        cls,
+        vehicle_plan: Dict[str, Any],
+        target_pin: Optional[int] = None,
+        needs_flight_recorder: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        Compares BOTH workshop adapters (Vgate vLinker MC+ BLE vs Launch DBScar VII)
+        against the resolved vehicle plan to pick the fastest capable adapter immediately.
+        """
+        vlim = cls.check_vlinker_limitations(vehicle_plan, target_pin=target_pin)
+        bkey = vehicle_plan.get("brand_key")
+        year = vehicle_plan.get("year")
+        primary_bus = vehicle_plan.get("primary_bus", "")
+
+        dbscar7_limitations = [
+            "Exige 12V no conector OBD-II (warm-handoff) para sair do standby cold-boot (21 01 -> 0x00 / 67 04).",
+            "Não é interface J2534 PassThru (para Xentry/ODIS nativo) nem DoIP Ethernet.",
+        ]
+
+        # Decide primary winner
+        if vlim["blocked"] or (bkey == "mercedes_benz" and year is not None and year <= 2009):
+            primary = "DBSCAR7"
+            reason = "Exige multiplexação física de pinos (60 1E) ou protocolo proprietário Mercedes/KWP1281 não suportado pelo vLinker MC+."
+        elif primary_bus == "KLINE_MUX" and not needs_flight_recorder:
+            primary = "DBSCAR7"
+            reason = "Veículo com K-Line multiplexada: DBScar VII acessa todos os módulos (Pino 7 + pinos extras); vLinker MC+ fica restrito ao Pino 7."
+        elif bkey == "vw_audi_porsche" and year is not None and year <= 2004:
+            primary = "DBSCAR7"
+            reason = "VAG 2000-2004 usa KWP1281 em vários módulos; DBScar VII (60 09) cobre tudo, enquanto vLinker MC+ só lê KWP2000 no Pino 7."
+        elif year is not None and year >= 2021 and bkey in ("vw_audi_porsche", "bmw_mini", "mercedes_benz", "volvo_jlr_gm"):
+            primary = "DBSCAR7"
+            reason = "Veículo 2021+ pode exigir CAN-FD (suportado pelo DBScar VII, não pelo vLinker MC+); testar vLinker primeiro apenas se for CAN 500k padrão."
+        else:
+            primary = "VLINKER_MC"
+            reason = (
+                "CAN UDS / KWP-on-CAN / Ford SCP (J1850 PWM) / K-Line Pino 7: "
+                "vLinker MC+ BLE é mais rápido para handshake, varredura multi-módulo e gravação de voo em movimento."
+            )
+
+        return {
+            "primary_adapter": primary,
+            "reason": reason,
+            "vlinker_mc": {
+                "capable": not vlim["blocked"],
+                "partial": vlim["partial_coverage"],
+                "best_for": [
+                    "CAN 11/29-bit UDS e KWP-on-CAN (2006+)",
+                    "Ford SCP J1850 PWM (ATSP1 C4 10 F1) e MS-CAN (3/11)",
+                    "GM SW-CAN (Pino 1) e K-Line Pino 7 (ISO9141/KWP2000)",
+                    "Gravação de voo BLE em movimento (flight_recorder_3min.py)",
+                ],
+                "limitations": vlim["warnings"] or [
+                    "K-Line apenas no Pino 7 (sem mux)",
+                    "Sem KWP1281, sem Mercedes W639 CDI/DPF, sem CAN-FD/DoIP/J2534",
+                ],
+            },
+            "dbscar7": {
+                "capable": True,
+                "best_for": [
+                    "K-Line multiplexada (BMW Pino 8, Fiat 1/3/9/12/13, Mercedes 7/8/9/11/12/13)",
+                    "Mercedes W639 / Vito / Sprinter (<=2009) CDI/DPF",
+                    "VAG KWP1281 legado (2000-2004) e CAN-FD (2021+)",
+                ],
+                "limitations": dbscar7_limitations,
+            },
+        }
+
 
 protocol_engine = ProtocolEngine()
+
