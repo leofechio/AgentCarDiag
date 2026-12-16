@@ -123,6 +123,12 @@ async def get_platform_health():
     return await health_monitor.get_comprehensive_health()
 
 
+@router.get("/readiness")
+async def get_workshop_readiness():
+    """10-Point Workshop Pre-Operation Readiness Check (READY / READY_WITH_LIMITATIONS / NOT_READY)."""
+    return await health_monitor.get_workshop_readiness()
+
+
 @router.get("/events")
 async def list_recent_events(
     topic_prefix: Optional[str] = Query(None),

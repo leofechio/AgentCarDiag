@@ -139,7 +139,7 @@ class BaseVCIAdapter(ABC):
         if len(data_bytes) >= 2 and data_bytes[0] == 0x41 and data_bytes[1] == int(clean_pid[2:4], 16):
             data_bytes = data_bytes[2:]
         decoded = protocol_engine.decode_obd_pid(clean_pid, data_bytes)
-        return {"ok": True, "adapter_id": self.adapter_id, "decoded": decoded, "transaction": tx_res}
+        return {"ok": True, "adapter_id": self.adapter_id, "is_simulated": bool(getattr(self, "is_simulated", False)), "decoded": decoded, "transaction": tx_res}
 
     def read_vin(self, tx_id: str = "7E0", rx_id: str = "7E8") -> Dict[str, Any]:
         """Read 17-character vehicle VIN (OBD Mode 09 PID 02)."""
@@ -149,7 +149,7 @@ class BaseVCIAdapter(ABC):
             return {"ok": False, "vin": None, **tx_res}
         raw_bytes = bytes.fromhex(tx_res.get("response_payload_hex", "").replace(" ", ""))
         vin = decode_vin_bytes(raw_bytes)
-        return {"ok": vin is not None, "vin": vin, "adapter_id": self.adapter_id, "transaction": tx_res}
+        return {"ok": vin is not None, "vin": vin, "adapter_id": self.adapter_id, "is_simulated": bool(getattr(self, "is_simulated", False)), "transaction": tx_res}
 
     def read_dtcs(self, tx_id: str = "7E0", rx_id: str = "7E8") -> Dict[str, Any]:
         """Read stored OBD-II Mode 03 DTCs without modifying vehicle state."""
@@ -159,7 +159,7 @@ class BaseVCIAdapter(ABC):
             return {"ok": False, "dtcs": [], **tx_res}
         raw_bytes = bytes.fromhex(tx_res.get("response_payload_hex", "").replace(" ", ""))
         dtcs = decode_obd2_dtcs(raw_bytes)
-        return {"ok": True, "dtcs": dtcs, "count": len(dtcs), "adapter_id": self.adapter_id, "transaction": tx_res}
+        return {"ok": True, "dtcs": dtcs, "count": len(dtcs), "adapter_id": self.adapter_id, "is_simulated": bool(getattr(self, "is_simulated", False)), "transaction": tx_res}
 
     def get_connection_info(self) -> Dict[str, Any]:
         return {

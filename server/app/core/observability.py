@@ -35,12 +35,26 @@ CREATE INDEX IF NOT EXISTS idx_obs_sess ON observability_events(session_id, crea
 """
 
 
+WORKSHOP_UI_STATES = {
+    "WAITING",
+    "INVESTIGATING",
+    "QUERYING_KNOWLEDGE",
+    "COMMUNICATING_VEHICLE",
+    "EXECUTING_TEST",
+    "ANALYZING",
+    "AWAITING_AUTHORIZATION",
+    "COMPLETED",
+    "FAILED",
+}
+
+
 @dataclass
 class ObservabilitySession:
     session_id: str
     correlation_id: str = field(default_factory=lambda: f"corr-{uuid.uuid4().hex[:10]}")
     started_at_utc: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     started_mono: float = field(default_factory=time.monotonic)
+    ui_state: str = "WAITING"
     current_phase: str = "IDLE"
     current_procedure: str = ""
     knowledge_consulted: List[str] = field(default_factory=list)
@@ -108,12 +122,35 @@ class AgentObservabilityTracker:
             self._sessions[session_id] = ObservabilitySession(session_id=session_id)
         return self._sessions[session_id]
 
+    def set_ui_state(self, session_id: str, ui_state: str, detail: str = "") -> None:
+        state = ui_state.strip().upper()
+        if state not in WORKSHOP_UI_STATES:
+            raise ValueError(f"Estado UI inválido: {ui_state}")
+        s = self.get_or_create(session_id)
+        s.ui_state = state
+        if detail:
+            s.current_procedure = detail
+        self._emit_event(session_id, "UI_STATE_CHANGE", {"ui_state": state, "detail": detail})
+
     def set_phase(self, session_id: str, phase: str, procedure: str = "", execution_mode: str = "LOCAL_DETERMINISTIC") -> None:
         s = self.get_or_create(session_id)
         s.current_phase = phase
         if procedure:
             s.current_procedure = procedure
-        self._emit_event(session_id, "PHASE_CHANGE", {"phase": phase, "procedure": procedure}, execution_mode=execution_mode)
+        phase_to_ui = {
+            "IDLE": "WAITING",
+            "DISCOVERY": "INVESTIGATING",
+            "WEB_RESEARCH": "QUERYING_KNOWLEDGE",
+            "FAST_PATH": "ANALYZING",
+            "COMMUNICATION": "COMMUNICATING_VEHICLE",
+            "EXPERIMENT": "EXECUTING_TEST",
+            "AWAITING_AUTH": "AWAITING_AUTHORIZATION",
+            "DONE": "COMPLETED",
+            "ERROR": "FAILED",
+        }
+        if phase.upper() in phase_to_ui:
+            s.ui_state = phase_to_ui[phase.upper()]
+        self._emit_event(session_id, "PHASE_CHANGE", {"phase": phase, "ui_state": s.ui_state, "procedure": procedure}, execution_mode=execution_mode)
 
     def record_knowledge_query(self, session_id: str, query_desc: str) -> None:
         s = self.get_or_create(session_id)
