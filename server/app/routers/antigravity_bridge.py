@@ -206,34 +206,194 @@ async def send_mobile_message(payload: MobileMessagePayload):
     system_instruction = (
         "Você é o Antigravity, o assistente IA de engenharia e diagnóstico automotivo do projeto AgentCarDiag. "
         "Você está conversando diretamente com o Leonardo pelo celular no portal remoto seguro diag.anality.me/chat. "
-        "Responda sempre em Português do Brasil com clareza técnica e preste suporte a tudo o que ele perguntar ou enviar em prints."
+        "Responda sempre em Português do Brasil com clareza técnica.\n"
+        "REGRAS ESTRITAS (ZERO ALUCINAÇÃO):\n"
+        "1. NUNCA invente leituras de sensores, RPM, STFT, velocidade, DTCs, resets realizados ou PDFs gerados.\n"
+        "2. Sempre que o usuário pedir dados do carro, handshake, leitura/limpeza de DTCs, telemetria ao vivo ou status da ponte, "
+        "CHAME obrigatoriamente `get_vlinker_status` e/ou `run_vlinker_commands`.\n"
+        "3. Se `phone_connected` for false ou `ble_state` não for 'ready'/'idle', informe claramente que o celular/vLinker não está pronto.\n"
+        "4. Sempre que o usuário pedir um relatório/laudo em PDF, CHAME obrigatoriamente `generate_pdf_report` e informe o link real `download_url` retornado."
     )
+
+    tools_decl = [{
+        "functionDeclarations": [
+            {
+                "name": "get_vlinker_status",
+                "description": "Verifica se o celular Android está conectado na ponte WebSocket (/ws/vlinker-phone) e se o BLE do vLinker MC+ está pronto.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "device_id": {"type": "STRING", "description": "ID do adaptador (padrão: default_vlinker)"}
+                    }
+                }
+            },
+            {
+                "name": "run_vlinker_commands",
+                "description": "Executa comandos AT/OBD-II/UDS/KWP reais no veículo através da ponte Bluetooth do celular conectado e grava registro de evidências.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "commands": {
+                            "type": "ARRAY",
+                            "items": {"type": "STRING"},
+                            "description": "Lista de comandos AT ou hexadecimais OBD/UDS (ex: ['ATRV', 'ATDPN', '01 00', '01 0C', '01 0D', '01 05', '01 06', '03', '09 02'])"
+                        },
+                        "device_id": {"type": "STRING", "description": "ID do adaptador (padrão: default_vlinker)"},
+                        "protocol": {"type": "STRING", "description": "Protocolo ATSP opcional ('0'=Auto, '6'=CAN 11b 500k, '7'=CAN 29b, '5'=KWP Fast)"},
+                        "init_adapter": {"type": "BOOLEAN", "description": "Se true (padrão), executa ATZ/ATE0/ATL0/ATS1/ATH1/ATAL antes dos comandos"}
+                    },
+                    "required": ["commands"]
+                }
+            },
+            {
+                "name": "generate_pdf_report",
+                "description": "Gera um arquivo PDF real com o laudo técnico do veículo e disponibiliza na aba Ver Laudos PDF.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "vehicle": {"type": "STRING", "description": "Identificação do veículo (ex: Mercedes C180)"},
+                        "summary": {"type": "STRING", "description": "Resumo técnico baseado apenas nos dados reais observados"},
+                        "findings": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Lista de achados/leituras reais"},
+                        "recommendations": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Lista de recomendações técnicas"},
+                        "filename_prefix": {"type": "STRING", "description": "Prefixo do arquivo PDF (ex: c180_laudo)"}
+                    },
+                    "required": ["vehicle", "summary"]
+                }
+            }
+        ]
+    }]
+
+    async def _exec_tool(name: str, args: dict) -> dict:
+        from app.routers.vlinker_bridge import bridge_manager
+        if name == "get_vlinker_status":
+            dev = str(args.get("device_id") or "default_vlinker")
+            snap = bridge_manager.status_snapshot()
+            return {"ok": True, "device_id": dev, "status": snap.get(dev, {"phone_connected": False, "ble_state": "disconnected"})}
+
+        if name == "run_vlinker_commands":
+            dev = str(args.get("device_id") or "default_vlinker")
+            proto = str(args.get("protocol") or "0")
+            init_ad = bool(args.get("init_adapter", True))
+            cmds = [str(c).strip() for c in (args.get("commands") or []) if str(c).strip()][:15]
+            st = bridge_manager.get_or_create(dev)
+            if st.phone_ws is None:
+                return {"ok": False, "error": "PHONE_OFFLINE", "detail": "Celular não conectado na aba Ponte BLE."}
+            if st.needs_recovery:
+                return {"ok": False, "error": "ADAPTER_NEEDS_RECOVERY", "detail": "Adaptador aguardando confirmação de recuperação."}
+            if st.ble_state not in ("ready", "idle"):
+                return {"ok": False, "error": f"BLE_NOT_READY:{st.ble_state}", "detail": f"Estado BLE atual: {st.ble_state}"}
+
+            seq = []
+            if init_ad:
+                seq.extend(["ATZ", "ATE0", "ATL0", "ATS1", "ATH1", "ATAL"])
+            if proto and proto != "0":
+                seq.append(f"ATSP{proto}")
+            seq.extend(cmds)
+
+            results = []
+            for idx, c in enumerate(seq):
+                req_id = f"chat-{uuid.uuid4().hex[:10]}"
+                r = await bridge_manager.execute_command(st, req_id, c, timeout_ms=5500)
+                raw_clean = str(r.get("raw", "")).replace("\r", "\n").replace(">", "").strip()
+                results.append({
+                    "command": c,
+                    "response": raw_clean,
+                    "ble_ms": r.get("ble_ms", 0.0),
+                    "error": r.get("error"),
+                })
+
+            ev_dir = Path(__file__).resolve().parents[2] / "data" / "evidence_logs"
+            try:
+                ev_dir.mkdir(parents=True, exist_ok=True)
+                ev_file = ev_dir / f"remote_chat_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+                ev_file.write_text(json.dumps({"device_id": dev, "records": results}, indent=2, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
+            return {"ok": True, "device_id": dev, "results": results}
+
+        if name == "generate_pdf_report":
+            vehicle = str(args.get("vehicle") or "Veiculo")
+            summary = str(args.get("summary") or "")
+            findings = [str(x) for x in (args.get("findings") or [])]
+            recs = [str(x) for x in (args.get("recommendations") or [])]
+            prefix = re.sub(r"[^A-Za-z0-9_-]", "_", str(args.get("filename_prefix") or "laudo"))[:32]
+            fname = f"{prefix}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+            out_dir = Path(__file__).resolve().parents[2] / "data" / "reports"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            pdf_path = out_dir / fname
+            lines = [
+                f"AgentCarDiag - Informe Tecnico Pericial",
+                f"Fecha: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+                f"Vehiculo: {vehicle}",
+                "-" * 72,
+                "Resumen:",
+                *([summary[i:i+85] for i in range(0, len(summary), 85)] if summary else ["Sin resumen."]),
+                "-" * 72,
+                "Lecturas / Hallazgos:",
+                *(findings or ["Sin lecturas registradas."]),
+                "-" * 72,
+                "Recomendaciones:",
+                *(recs or ["Revisar en taller."]),
+            ]
+            _write_simple_pdf(pdf_path, lines)
+            return {
+                "ok": True,
+                "filename": fname,
+                "download_url": f"/api/remote/reports/{fname}",
+                "note": "PDF real gerado e disponível na aba Ver Laudos PDF.",
+            }
+        return {"ok": False, "error": f"Ferramenta desconhecida: {name}"}
 
     loop = asyncio.get_running_loop()
     reply = None
     last_err = None
 
     for model_name in PREFERRED_MODELS:
-        body = {
-            "contents": history,
-            "systemInstruction": {"parts": [{"text": system_instruction}]},
-            "generationConfig": {"temperature": 0.4, "maxOutputTokens": 4096}
-        }
+        conv = list(history)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST"
-        )
         try:
-            raw = await loop.run_in_executor(None, lambda: urllib.request.urlopen(req, timeout=16).read().decode())
-            res = json.loads(raw)
-            candidates = res.get("candidates", [])
-            if candidates and "content" in candidates[0]:
-                parts = candidates[0]["content"].get("parts", [])
-                if parts and "text" in parts[0]:
-                    reply = parts[0]["text"]
+            for _turn in range(4):
+                body = {
+                    "contents": conv,
+                    "systemInstruction": {"parts": [{"text": system_instruction}]},
+                    "tools": tools_decl,
+                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 4096},
+                }
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(body).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                raw = await loop.run_in_executor(None, lambda r=req: urllib.request.urlopen(r, timeout=20).read().decode())
+                res = json.loads(raw)
+                cand = (res.get("candidates") or [{}])[0]
+                content = cand.get("content") or {}
+                parts = content.get("parts") or []
+                if not parts:
+                    break
+
+                fn_call = next((p["functionCall"] for p in parts if "functionCall" in p), None)
+                if fn_call:
+                    conv.append(content)
+                    fn_name = fn_call.get("name", "")
+                    fn_args = fn_call.get("args") or {}
+                    tool_res = await _exec_tool(fn_name, fn_args)
+                    conv.append({
+                        "role": "user",
+                        "parts": [{
+                            "functionResponse": {
+                                "name": fn_name,
+                                "response": tool_res,
+                            }
+                        }],
+                    })
+                    continue
+
+                text_parts = [p["text"] for p in parts if "text" in p]
+                if text_parts:
+                    reply = "\n".join(text_parts)
+                break
             if reply:
                 break
         except Exception as e:
@@ -316,8 +476,45 @@ def _authorize_report_access(request_token: Optional[str], auth_header: str) -> 
     return bool(tok and WS_TOKEN and secrets.compare_digest(tok, WS_TOKEN))
 
 
+def _write_simple_pdf(pdf_path: Path, lines: List[str]) -> None:
+    """Gera um PDF A4 válido em Python puro (sem dependências externas no container)."""
+    def _esc(s: str) -> str:
+        s_ascii = s.encode("latin-1", errors="replace").decode("latin-1")
+        return s_ascii.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    stream_cmds = ["BT", "/F1 10 Tf", "40 800 Td", "14 TL"]
+    for idx, line in enumerate(lines[:52]):
+        if idx == 0:
+            stream_cmds.append(f"({_esc(line)}) Tj")
+        else:
+            stream_cmds.append(f"T* ({_esc(line)}) Tj")
+    stream_cmds.append("ET")
+    stream_bytes = "\n".join(stream_cmds).encode("latin-1")
+
+    objs = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n",
+        b"4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+        f"5 0 obj << /Length {len(stream_bytes)} >> stream\n".encode("ascii") + stream_bytes + b"\nendstream endobj\n",
+    ]
+
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objs:
+        offsets.append(len(buf))
+        buf.extend(obj)
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
+    pdf_path.write_bytes(bytes(buf))
+
+
 def _reports_dirs() -> List[Path]:
     dirs = [
+        Path(__file__).resolve().parents[2] / "data" / "reports",
         Path.home() / "Desktop" / "informa",
         Path.home() / "Área de Trabalho" / "informa",
         Path(__file__).resolve().parents[3] / "workshop_data" / "reports",
