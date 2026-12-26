@@ -1415,3 +1415,23 @@ Atualização do firmware `firmware/AguiaCar_FleetTracker/AguiaCar_FleetTracker.
 3. **Watchdog de Hardware & Recuperação do Modem 4G:**
    - `esp_task_wdt` configurado para `30s` no `setup()` e resetado a cada ciclo do `loop()`.
    - `checkModemHealth()` reinicia o modem `SIM7670G` (`PPP.end()` + `initModem()`) após 6 falhas HTTP consecutivas ou 3 minutos sem TX bem-sucedido, com fallback para `ESP.restart()` após 3 tentativas frustradas.
+
+
+---
+
+## 51. Mobile Bridge Remoto + App Android Nativo (`VLinkerRemoteWS` + `mobile_android/`)
+
+Arquitetura validada em bancada 12V e em rede 5G externa (`wss://diag.anality.me`) permitindo que o motor de diagnóstico Python no PC/notebook opere o **Vgate vLinker MC+ BLE** remotamente através do Bluetooth do celular Android:
+
+1. **Preservação Integral do Modo Local:**
+   - [`VLinkerBLE`](file:///home/leonardof/AgentCarDiag/vlinker_diag.py#L169) permanece 100% inalterado como transporte padrão no notebook.
+   - [`VLinkerRemoteWS`](file:///home/leonardof/AgentCarDiag/vlinker_diag.py#L977) herda os métodos de protocolo/evidência de `VLinkerBLE` e é ativado via `--remote-bridge --bridge-url <ws_url>` em `vlinker_diag.py` e `full_vehicle_scan.py`.
+2. **Ponte WebSocket FastAPI ([`vlinker_bridge.py`](file:///home/leonardof/AgentCarDiag/server/app/routers/vlinker_bridge.py)):**
+   - Endpoints: `/ws/vlinker-phone`, `/ws/vlinker-internal` e `/api/vlinker-bridge/status` (autenticado).
+   - Garantias: fila serializada (`asyncio.Lock`) por `device_id`, correlação por `req_id`, isolamento de `session_id`, timeout por deadline absoluto, sem replay após `UNCERTAIN_RESULT` (exige `recovery_nonce` ou `ble_prompt_confirmed`), descarte de respostas atrasadas, limites de tamanho (`16384` bytes) e tokens específicos isolados (`VLINKER_PHONE_TOKEN` / `VLINKER_INTERNAL_TOKEN`, com fallback legado para `WS_TOKEN`).
+   - Requer execução **single-worker** no Uvicorn (`WEB_CONCURRENCY=1`).
+3. **App Android Nativo Kotlin (`mobile_android/`, pacote `com.agentcardiag.bridge`):**
+   - `VlinkerBridgeService` (Foreground Service `connectedDevice`) mantendo GATT `000018f0`/`00002af0` RX/`00002af1` TX com bufferização até `>` (`0x3E`) e reconexão automática WebSocket sem derrubar o BLE.
+   - `MainActivity` com 2 abas (**Ponte BLE** e **Chat & PDFs** em WebView conectada a `/chat` e `/api/remote/reports` com download de PDF).
+4. **Infraestrutura Externa (Dell OptiPlex `192.168.0.50`):**
+   - `cardiag-server` (`:8000`) exposto via Cloudflare Tunnel `cardiag-tunnel` em **`wss://diag.anality.me`** (`https://diag.anality.me/chat`).

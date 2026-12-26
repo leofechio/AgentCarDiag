@@ -18,7 +18,7 @@ import urllib.request
 import urllib.error
 import asyncio
 
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, Request, status, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from typing import Optional, List
@@ -27,8 +27,22 @@ logger = logging.getLogger("cardiag.remote_chat")
 
 router = APIRouter(tags=["Antigravity Remote Bridge"])
 
-BRAIN_CONV_DIR = Path.home() / ".gemini" / "antigravity" / "brain" / "d1217ac4-77d5-4769-aebb-01fd307eb357"
+def _resolve_active_brain_dir() -> Path:
+    brain_root = Path.home() / ".gemini" / "antigravity" / "brain"
+    if brain_root.exists():
+        candidates = list(brain_root.glob("*/.system_generated/logs/transcript.jsonl"))
+        if candidates:
+            newest = max(candidates, key=lambda p: p.stat().st_mtime)
+            return newest.parent.parent.parent
+    fallback = Path(__file__).resolve().parents[3] / "workshop_data" / "remote_chat"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
+
+
+BRAIN_CONV_DIR = _resolve_active_brain_dir()
 TRANSCRIPT_PATH = BRAIN_CONV_DIR / ".system_generated" / "logs" / "transcript.jsonl"
+if not TRANSCRIPT_PATH.parent.exists():
+    TRANSCRIPT_PATH = BRAIN_CONV_DIR / "transcript.jsonl"
 UPLOAD_DIR = BRAIN_CONV_DIR / ".user_uploaded"
 try:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -289,4 +303,95 @@ async def upload_multi_mobile_images(files: List[UploadFile] = File(...)):
             "url": f"/api/remote/image/{unique_name}"
         })
     return {"status": "ok", "files": results}
+
+
+def _authorize_report_access(request_token: Optional[str], auth_header: str) -> bool:
+    import secrets
+    from app.config import WS_TOKEN
+    tok = (request_token or "").strip()
+    if not tok and auth_header.lower().startswith("bearer "):
+        tok = auth_header[7:].strip()
+    return bool(tok and WS_TOKEN and secrets.compare_digest(tok, WS_TOKEN))
+
+
+def _reports_dirs() -> List[Path]:
+    dirs = [
+        Path.home() / "Desktop" / "informa",
+        Path.home() / "Área de Trabalho" / "informa",
+        Path(__file__).resolve().parents[3] / "workshop_data" / "reports",
+    ]
+    return [d for d in dirs if d.exists() and d.is_dir()]
+
+
+@router.get("/chat", response_class=HTMLResponse)
+async def serve_remote_chat():
+    """Serve a interface mobile remote_chat.html em /chat."""
+    from app.config import STATIC_DIR
+    chat_file = STATIC_DIR / "remote_chat.html"
+    if chat_file.exists():
+        return HTMLResponse(chat_file.read_text(encoding="utf-8"))
+    raise HTTPException(status_code=404, detail="remote_chat.html não encontrado")
+
+
+@router.get("/api/remote/reports")
+async def list_remote_reports(request: Request, token: Optional[str] = None):
+    """Lista os últimos laudos em PDF disponíveis para download/compartilhamento no celular."""
+    if token and not _authorize_report_access(token, ""):
+        raise HTTPException(status_code=401, detail="Token inválido")
+    items = []
+    seen = set()
+    for d in _reports_dirs():
+        for pdf in sorted(d.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+            if pdf.name in seen:
+                continue
+            seen.add(pdf.name)
+            st = pdf.stat()
+            items.append({
+                "filename": pdf.name,
+                "size_bytes": st.st_size,
+                "modified_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+                "download_url": f"/api/remote/reports/{pdf.name}",
+            })
+    items = items[:20]
+
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        rows = "".join(
+            f'<div style="background:#1e293b;padding:12px;border-radius:8px;margin-bottom:10px;">'
+            f'<div style="color:#f8fafc;font-weight:bold;word-break:break-all;">{it["filename"]}</div>'
+            f'<div style="color:#94a3b8;font-size:12px;margin:4px 0;">{round(it["size_bytes"]/1024, 1)} KB</div>'
+            f'<a href="{it["download_url"]}" style="display:inline-block;background:#0ea5e9;color:#0f172a;'
+            f'padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:bold;">Baixar / Abrir PDF</a>'
+            f'</div>'
+            for it in items
+        ) or '<p style="color:#94a3b8;">Nenhum laudo PDF encontrado ainda.</p>'
+        html = (
+            '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>Laudos PDF</title></head>'
+            '<body style="background:#0f172a;color:#f8fafc;font-family:sans-serif;padding:16px;">'
+            '<h3 style="margin-top:0;">Laudos Periciais em PDF</h3>'
+            f'{rows}</body></html>'
+        )
+        return HTMLResponse(html)
+
+    return {"reports": items}
+
+
+@router.get("/api/remote/reports/{filename}")
+async def download_remote_report(filename: str):
+    """Baixa um PDF específico de laudo para abrir/compartilhar no celular."""
+    from fastapi.responses import FileResponse
+    safe_name = Path(filename).name
+    if not safe_name.lower().endswith(".pdf") or safe_name != filename:
+        raise HTTPException(status_code=400, detail="Nome de PDF inválido")
+    for d in _reports_dirs():
+        candidate = d / safe_name
+        if candidate.exists() and candidate.is_file():
+            return FileResponse(
+                path=str(candidate),
+                media_type="application/pdf",
+                filename=safe_name,
+            )
+    raise HTTPException(status_code=404, detail="Relatório PDF não encontrado")
+
 
