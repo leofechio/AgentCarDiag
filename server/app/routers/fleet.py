@@ -33,6 +33,9 @@ class TelemetryPayload(BaseModel):
     device_id: str
     type: Optional[str] = "aguiacar_telemetry"
     fw_version: Optional[str] = "v2.5.2"
+    queued_offline: Optional[bool] = False
+    uptime_ms: Optional[int] = None
+    device_timestamp: Optional[str] = None
     gps: dict
     telemetry: dict
 

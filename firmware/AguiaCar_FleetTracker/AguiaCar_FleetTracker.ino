@@ -4,8 +4,10 @@
 #include <PPP.h>
 #include <HTTPClient.h>
 #include <NetworkClient.h>
+#include <LittleFS.h>
 #include "driver/twai.h"
 #include "esp_netif.h"
+#include "esp_task_wdt.h"
 
 // ----------------------------------------------------------------------------
 // LILYGO T-SIM7670G-S3 Standard [SKU H802] LTE Cat-1 (Pinout Oficial de Fábrica)
@@ -42,7 +44,7 @@ const char* APN          = "airtelnet.es";
 const char* SERVER_HOST  = "diag.anality.me";
 const uint16_t SERVER_PORT = 80;
 const char* DEVICE_ID    = "a2000"; // Letra 'a' + 4 dígitos (Protótipo a2000)
-const char* FIRMWARE_VERSION = "v2.6.0-wifi-router";
+const char* FIRMWARE_VERSION = "v2.7.0-store-forward";
 #include "secrets.h"
 const char* WS_TOKEN     = SECRET_WS_TOKEN;
 
@@ -119,14 +121,35 @@ GPSData currentGPS;
 OBDData currentOBD;
 
 // Configurações Dinâmicas OTA (atualizadas pelo servidor)
-int gps_interval_sec = 5;       // Intervalo de envio em movimento (s)
+int gps_interval_sec = 30;      // Heartbeat periódico econômico em movimento (s)
+int dtc_quick_interval_sec = 20;// Checagem leve de DTCs quando motor ativo (s)
 int dtc_scan_interval_min = 30; // Intervalo de varredura profunda de DTCs (min)
 unsigned long lastTelemetrySend = 0;
+unsigned long lastDTCQuickCheck = 0;
 unsigned long lastDTCScan = 0;
 bool can_online = false;
 bool modem_online = false;
 bool was_obd_connected = true;
 bool vin_read_attempted = false;
+
+// Fila Offline LittleFS (Store & Forward)
+#define OFFLINE_QUEUE_PATH "/offline_queue.jsonl"
+#define MAX_OFFLINE_QUEUE_BYTES (120 * 1024)
+bool offline_fs_ready = false;
+
+// Detecção de Eventos Críticos (Envio Imediato)
+char prev_dtcs[128] = "";
+bool prev_engine_running = false;
+bool overheat_alert_active = false;
+bool low_batt_alert_active = false;
+
+// Watchdog de Hardware & Saúde do Modem 4G
+#define WDT_TIMEOUT_SEC 30
+#define MODEM_FAIL_RECOVERY_THRESHOLD 6
+#define MODEM_NO_TX_TIMEOUT_MS 180000UL
+unsigned long last_successful_tx_ms = 0;
+int consecutive_http_failures = 0;
+int modem_recovery_attempts = 0;
 
 // ----------------------------------------------------------------------------
 // Controle de Modem AT (SIM7670G)
@@ -589,13 +612,149 @@ void readFreezeFrame() {
 }
 
 // ----------------------------------------------------------------------------
-// Empacotamento de Telemetria e Envio 4G
+// Fila Offline LittleFS (Store & Forward) & Envio 4G com ACK
+// ----------------------------------------------------------------------------
+void initOfflineQueue() {
+    if (LittleFS.begin(true)) {
+        offline_fs_ready = true;
+        Serial.printf("[QUEUE] LittleFS pronto (Total=%u bytes, Usado=%u bytes)\n",
+            (unsigned)LittleFS.totalBytes(), (unsigned)LittleFS.usedBytes());
+    } else {
+        offline_fs_ready = false;
+        Serial.println("[QUEUE] Aviso: falha ao montar LittleFS. Fila offline desativada.");
+    }
+}
+
+void enqueueOfflinePacket(const String& jsonOut) {
+    if (!offline_fs_ready) return;
+
+    // Proteção de espaço: se atingir o teto, descarta a metade mais antiga
+    if (LittleFS.exists(OFFLINE_QUEUE_PATH)) {
+        File checkFile = LittleFS.open(OFFLINE_QUEUE_PATH, FILE_READ);
+        size_t sz = checkFile ? checkFile.size() : 0;
+        if (checkFile && sz >= MAX_OFFLINE_QUEUE_BYTES) {
+            std::vector<String> kept;
+            while (checkFile.available()) {
+                String line = checkFile.readStringUntil('\n');
+                line.trim();
+                if (line.length() > 0) kept.push_back(line);
+            }
+            checkFile.close();
+
+            File trimFile = LittleFS.open(OFFLINE_QUEUE_PATH, FILE_WRITE);
+            if (trimFile) {
+                size_t startIdx = kept.size() / 2;
+                for (size_t i = startIdx; i < kept.size(); i++) {
+                    trimFile.println(kept[i]);
+                }
+                trimFile.close();
+                Serial.printf("[QUEUE] Limite atingido (%u bytes). Mantidos %u registros mais recentes.\n",
+                    (unsigned)sz, (unsigned)(kept.size() - startIdx));
+            }
+        } else if (checkFile) {
+            checkFile.close();
+        }
+    }
+
+    File f = LittleFS.open(OFFLINE_QUEUE_PATH, FILE_APPEND);
+    if (f) {
+        f.println(jsonOut);
+        f.close();
+        Serial.println("[QUEUE] Pacote salvo na fila offline (LittleFS) aguardando 4G/ACK.");
+    }
+}
+
+bool postTelemetryJson(const String& jsonOut) {
+    if (!PPP.attached()) {
+        return false;
+    }
+    NetworkClient client;
+    HTTPClient http;
+    String url = "http://" + String(SERVER_HOST) + "/api/fleet/telemetry_ingest";
+    if (!http.begin(client, url)) {
+        consecutive_http_failures++;
+        return false;
+    }
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("X-Device-Token", WS_TOKEN);
+    http.addHeader("X-Device-Serial", DEVICE_ID);
+    http.setTimeout(4000);
+    int httpCode = http.POST(jsonOut);
+    http.end();
+
+    Serial.printf("[AGUIA HTTP] Resposta Envio: %d\n", httpCode);
+    if (httpCode >= 200 && httpCode < 300) {
+        last_successful_tx_ms = millis();
+        consecutive_http_failures = 0;
+        modem_recovery_attempts = 0;
+        return true;
+    }
+    consecutive_http_failures++;
+    return false;
+}
+
+void flushOfflineQueue(int maxBatch = 3) {
+    if (!offline_fs_ready || !PPP.attached()) return;
+    if (!LittleFS.exists(OFFLINE_QUEUE_PATH)) return;
+
+    File f = LittleFS.open(OFFLINE_QUEUE_PATH, FILE_READ);
+    if (!f) return;
+
+    std::vector<String> lines;
+    while (f.available()) {
+        String line = f.readStringUntil('\n');
+        line.trim();
+        if (line.length() > 0) lines.push_back(line);
+    }
+    f.close();
+
+    if (lines.empty()) {
+        LittleFS.remove(OFFLINE_QUEUE_PATH);
+        return;
+    }
+
+    int sentCount = 0;
+    size_t idx = 0;
+    while (idx < lines.size() && sentCount < maxBatch) {
+        esp_task_wdt_reset();
+        if (postTelemetryJson(lines[idx])) {
+            sentCount++;
+            idx++;
+        } else {
+            break; // Para na primeira falha para preservar ordem cronológica
+        }
+    }
+
+    if (sentCount > 0) {
+        if (idx >= lines.size()) {
+            LittleFS.remove(OFFLINE_QUEUE_PATH);
+            Serial.printf("[QUEUE] Fila offline esvaziada (%d pacotes entregues com ACK).\n", sentCount);
+        } else {
+            File wf = LittleFS.open(OFFLINE_QUEUE_PATH, FILE_WRITE);
+            if (wf) {
+                for (size_t i = idx; i < lines.size(); i++) {
+                    wf.println(lines[i]);
+                }
+                wf.close();
+            }
+            Serial.printf("[QUEUE] %d pacotes enviados; %u restantes na fila.\n",
+                sentCount, (unsigned)(lines.size() - idx));
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Empacotamento de Telemetria e Envio 4G (com fallback Store & Forward)
 // ----------------------------------------------------------------------------
 void sendTelemetryPacket(const char* event_type = "aguiacar_telemetry") {
     JsonDocument doc;
     doc["type"] = event_type;
     doc["device_id"] = DEVICE_ID;
     doc["fw_version"] = FIRMWARE_VERSION;
+    doc["uptime_ms"] = millis();
+    if (currentGPS.valid) {
+        doc["device_timestamp"] = currentGPS.timestamp;
+    }
 
     // GPS
     JsonObject gps = doc["gps"].to<JsonObject>();
@@ -606,6 +765,7 @@ void sendTelemetryPacket(const char* event_type = "aguiacar_telemetry") {
     gps["heading"] = currentGPS.heading;
     gps["alt"] = currentGPS.alt;
     gps["satellites"] = currentGPS.satellites;
+    gps["timestamp"] = currentGPS.timestamp;
 
     // OBD / CAN
     JsonObject obd = doc["telemetry"].to<JsonObject>();
@@ -632,22 +792,85 @@ void sendTelemetryPacket(const char* event_type = "aguiacar_telemetry") {
     String jsonOut;
     serializeJson(doc, jsonOut);
 
-    Serial.printf("[AGUIA] Enviando pacote 4G: %s\n", jsonOut.c_str());
+    Serial.printf("[AGUIA] Enviando pacote 4G (%s): %s\n", event_type, jsonOut.c_str());
 
-    // Se a conexão de dados IP PPP estiver ativa, envia via HTTPClient padrão
-    if (PPP.attached()) {
-        NetworkClient client;
-        HTTPClient http;
-        String url = "http://" + String(SERVER_HOST) + "/api/fleet/telemetry_ingest";
-        if (http.begin(client, url)) {
-            http.addHeader("Content-Type", "application/json");
-            http.addHeader("X-Device-Token", WS_TOKEN);
-            http.addHeader("X-Device-Serial", DEVICE_ID);
-            http.setTimeout(4000);
-            int httpCode = http.POST(jsonOut);
-            Serial.printf("[AGUIA HTTP] Resposta Envio: %d\n", httpCode);
-            http.end();
+    if (!postTelemetryJson(jsonOut)) {
+        // Marca como pacote enfileirado offline antes de salvar na LittleFS
+        doc["queued_offline"] = true;
+        String queuedJson;
+        serializeJson(doc, queuedJson);
+        enqueueOfflinePacket(queuedJson);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Detecção de Eventos Críticos (Envio Imediato Estilo Teltonika)
+// ----------------------------------------------------------------------------
+void checkCriticalEvents() {
+    // 1. Mudança de estado de ignição / motor ligado
+    bool engine_running = (currentOBD.rpm > 200.0f);
+    if (engine_running != prev_engine_running) {
+        prev_engine_running = engine_running;
+        Serial.printf("[EVENTO] Transição de Ignição/Motor: %s\n", engine_running ? "LIGADO" : "DESLIGADO");
+        sendTelemetryPacket(engine_running ? "aguiacar_ignition_on" : "aguiacar_ignition_off");
+    }
+
+    // 2. Novo código de falha (DTC) detectado
+    if (strlen(currentOBD.dtcs) > 0) {
+        if (strcmp(currentOBD.dtcs, prev_dtcs) != 0) {
+            strncpy(prev_dtcs, currentOBD.dtcs, sizeof(prev_dtcs) - 1);
+            prev_dtcs[sizeof(prev_dtcs) - 1] = '\0';
+            Serial.printf("🚨 [EVENTO] Novo DTC detectado (%s)! Enviando imediatamente.\n", prev_dtcs);
+            sendTelemetryPacket("aguiacar_dtc_alert");
         }
+    } else if (strlen(prev_dtcs) > 0) {
+        prev_dtcs[0] = '\0';
+    }
+
+    // 3. Superaquecimento do motor (com histerese para evitar spam)
+    if (currentOBD.temp_c >= 105.0f && !overheat_alert_active) {
+        overheat_alert_active = true;
+        Serial.printf("🔴 [EVENTO] Superaquecimento (%.1f°C)! Enviando imediatamente.\n", currentOBD.temp_c);
+        sendTelemetryPacket("aguiacar_overheat_alert");
+    } else if (currentOBD.temp_c < 98.0f && overheat_alert_active) {
+        overheat_alert_active = false;
+    }
+
+    // 4. Queda de tensão de bateria (com histerese)
+    if (currentOBD.battery_v > 2.0f && currentOBD.battery_v < 11.8f && !low_batt_alert_active) {
+        low_batt_alert_active = true;
+        Serial.printf("🔋 [EVENTO] Tensão crítica de bateria (%.2fV)! Enviando imediatamente.\n", currentOBD.battery_v);
+        sendTelemetryPacket("aguiacar_low_batt_alert");
+    } else if (currentOBD.battery_v >= 12.2f && low_batt_alert_active) {
+        low_batt_alert_active = false;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Watchdog & Auto-Recuperação do Modem 4G (SIM7670G)
+// ----------------------------------------------------------------------------
+void checkModemHealth() {
+    bool timeout_no_tx = (millis() - last_successful_tx_ms > MODEM_NO_TX_TIMEOUT_MS);
+    bool too_many_fails = (consecutive_http_failures >= MODEM_FAIL_RECOVERY_THRESHOLD);
+
+    if (too_many_fails || (!PPP.attached() && timeout_no_tx)) {
+        modem_recovery_attempts++;
+        Serial.printf("⚠️ [WATCHDOG MODEM] Falhas=%d | PPP=%d | Tentativa recuperação #%d\n",
+            consecutive_http_failures, PPP.attached() ? 1 : 0, modem_recovery_attempts);
+
+        if (modem_recovery_attempts >= 3) {
+            Serial.println("🔄 [WATCHDOG] Múltiplas falhas de modem. Reiniciando ESP32-S3...");
+            delay(200);
+            ESP.restart();
+        }
+
+        PPP.end();
+        modem_online = false;
+        delay(500);
+        esp_task_wdt_reset();
+        initModem();
+        consecutive_http_failures = 0;
+        last_successful_tx_ms = millis();
     }
 }
 
@@ -715,10 +938,13 @@ void setup() {
     Serial.println("\n╔═════════════════════════════════════════════════════════╗");
     Serial.println("║    AguiaCar — Telemetria 4G LTE & Guardião Mecânico     ║");
     Serial.println("║    Hardware: LilyGO T-SIM7670G-S3 Standard (H802)       ║");
-    Serial.println("║    Roteador Wi-Fi Hotspot: v7 (10203050)                ║");
+    Serial.println("║    Firmware: v2.7.0 Store&Forward + Event + WDT         ║");
     Serial.println("╚═════════════════════════════════════════════════════════╝\n");
 
     analogReadResolution(12);
+
+    // 0. Inicializa Fila Offline LittleFS
+    initOfflineQueue();
 
     // 1. Inicializa subsistemas locais (CAN, sensores) primeiro
     initCAN();
@@ -736,11 +962,26 @@ void setup() {
 
     // 4. Inicializa o Modem SIM7670G (RF / LTE / GNSS)
     initModem();
+    last_successful_tx_ms = millis();
+
+    // 5. Configura Hardware Task Watchdog (30s)
+    esp_task_wdt_config_t wdt_config = {
+        .timeout_ms = WDT_TIMEOUT_SEC * 1000,
+        .idle_core_mask = 0,
+        .trigger_panic = true
+    };
+    esp_task_wdt_reconfigure(&wdt_config);
+    if (esp_task_wdt_status(NULL) == ESP_ERR_NOT_FOUND) {
+        esp_task_wdt_add(NULL);
+    }
+    Serial.printf("[WATCHDOG] Hardware Task WDT ativado (%ds).\n", WDT_TIMEOUT_SEC);
 
     Serial.println("[SISTEMA] AguiaCar Operacional & Roteador Wi-Fi Ativo!");
 }
 
 void loop() {
+    esp_task_wdt_reset();
+
     // 1. Atualiza GPS
     updateGPS();
 
@@ -764,17 +1005,32 @@ void loop() {
     // 4. Monitora se o rastreador foi desconectado
     checkOBDDisconnect();
 
-    // 5. Varredura agendada de DTCs (conforme configurado pelo site)
+    // 5. Checagem rápida de DTCs quando motor está ativo
+    if (can_online && (millis() - lastDTCQuickCheck > (unsigned long)(dtc_quick_interval_sec * 1000UL))) {
+        scanDTCs();
+        lastDTCQuickCheck = millis();
+    }
+
+    // 6. Avalia eventos críticos (DTC novo, superaquecimento, bateria baixa, ignição) -> Envio Imediato
+    checkCriticalEvents();
+
+    // 7. Varredura profunda agendada de DTCs (conforme configurado pelo site)
     if (millis() - lastDTCScan > (unsigned long)(dtc_scan_interval_min * 60000UL)) {
         scanDTCs();
         lastDTCScan = millis();
     }
 
-    // 6. Envio periódico de telemetria
+    // 8. Envio periódico econômico (Heartbeat 30-60s)
     if (millis() - lastTelemetrySend > (unsigned long)(gps_interval_sec * 1000UL)) {
         sendTelemetryPacket("aguiacar_telemetry");
         lastTelemetrySend = millis();
     }
+
+    // 9. Drena fila offline LittleFS quando o 4G estiver ativo
+    flushOfflineQueue(3);
+
+    // 10. Verifica saúde do modem SIM7670G e recupera automaticamente se travar
+    checkModemHealth();
 
     delay(200);
 }

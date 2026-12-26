@@ -193,7 +193,14 @@ class AguiaCarFleetEngine:
         vehicle_id = payload.get("device_id", "AGUIA-SPAIN-01")
         gps = payload.get("gps", {})
         obd = payload.get("telemetry", {})
+        raw_dev_ts = payload.get("device_timestamp") or gps.get("timestamp")
         now_ts = datetime.now(timezone.utc).isoformat()
+        if isinstance(raw_dev_ts, str) and len(raw_dev_ts) >= 19 and not raw_dev_ts.startswith("2026-09-21T00:00:00"):
+            try:
+                datetime.fromisoformat(raw_dev_ts.replace("Z", "+00:00"))
+                now_ts = raw_dev_ts
+            except ValueError:
+                pass
 
         cfg = await self.get_or_create_config(vehicle_id)
 

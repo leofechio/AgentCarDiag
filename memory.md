@@ -1400,3 +1400,18 @@ Implementadas as correções arquiteturais fundamentais para separação determi
 
 
 
+---
+
+## 50. AguiaCar FleetTracker `v2.7.0-store-forward` — Confiabilidade de Frota (Estilo Teltonika)
+
+Atualização do firmware `firmware/AguiaCar_FleetTracker/AguiaCar_FleetTracker.ino` e do backend (`server/app/routers/fleet.py`, `server/app/fleet_engine.py`) para operação contínua em frotas:
+
+1. **Fila Offline `LittleFS` (*Store & Forward*):**
+   - Pacotes sem cobertura 4G ou sem confirmação `HTTP 200` são gravados em `/offline_queue.jsonl` (com teto circular `MAX_OFFLINE_QUEUE_BYTES` de 120 KB) marcados com `queued_offline: true` e `device_timestamp`.
+   - `flushOfflineQueue(3)` drena a fila em ordem cronológica assim que o enlace PPP 4G retorna, removendo cada registro apenas após ACK `2xx` do servidor.
+2. **Envio Inteligente por Evento + Heartbeat Econômico:**
+   - Heartbeat periódico ajustado para `gps_interval_sec = 30s` (redução expressiva de consumo de dados 4G).
+   - `checkCriticalEvents()` dispara envio imediato prioritário para: transição de ignição/motor (`aguiacar_ignition_on` / `aguiacar_ignition_off`), novo DTC detectado (`aguiacar_dtc_alert`, com checagem rápida a cada 20s), superaquecimento (`>= 105°C` com histerese em `98°C`, `aguiacar_overheat_alert`) e queda de tensão (`< 11.8V` com histerese em `12.2V`, `aguiacar_low_batt_alert`).
+3. **Watchdog de Hardware & Recuperação do Modem 4G:**
+   - `esp_task_wdt` configurado para `30s` no `setup()` e resetado a cada ciclo do `loop()`.
+   - `checkModemHealth()` reinicia o modem `SIM7670G` (`PPP.end()` + `initModem()`) após 6 falhas HTTP consecutivas ou 3 minutos sem TX bem-sucedido, com fallback para `ESP.restart()` após 3 tentativas frustradas.
