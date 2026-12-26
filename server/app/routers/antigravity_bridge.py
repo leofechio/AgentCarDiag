@@ -50,9 +50,11 @@ except Exception:
     pass
 
 PREFERRED_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-3-flash-preview",
     "gemini-3.1-flash-lite",
-    "gemini-3.8-flash",
-    "gemma-4-26b-a4b-it"
 ]
 
 
