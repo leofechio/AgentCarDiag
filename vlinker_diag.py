@@ -974,6 +974,159 @@ async def run_independent_kline_test(
     }
 
 
+class VLinkerRemoteWS(VLinkerBLE):
+    """
+    Transporte remoto via WebSocket (/ws/vlinker-internal) para operar o Vgate vLinker MC+
+    através da ponte BLE no celular. Reutiliza integralmente os métodos de protocolo,
+    parsing e registro de evidências de VLinkerBLE sem alterar o transporte local.
+    """
+
+    def __init__(
+        self,
+        config: Optional[dict] = None,
+        protocol: str = "0",
+        bridge_url: str = "ws://127.0.0.1:8000/ws/vlinker-internal",
+        device_id: str = "default_vlinker",
+        session_id: str = "",
+        token: Optional[str] = None,
+        timeout_margin_s: float = 2.0,
+        ws_transport: Optional[Any] = None,
+    ):
+        super().__init__(config=config, protocol=protocol)
+        self.bridge_url = bridge_url
+        self.device_id = device_id
+        self.session_id = session_id
+        self.token = token
+        self.timeout_margin_s = timeout_margin_s
+        self._ws_transport = ws_transport
+        self._ws: Any = None
+        self._cmd_seq = 0
+
+    def _build_ws_url(self) -> str:
+        from urllib.parse import urlencode, urlparse, parse_qsl, urlunparse
+        parsed = urlparse(self.bridge_url)
+        qs = dict(parse_qsl(parsed.query))
+        qs.setdefault("device_id", self.device_id)
+        if self.session_id:
+            qs.setdefault("session_id", self.session_id)
+        if self.token:
+            qs.setdefault("token", self.token)
+        return urlunparse(parsed._replace(query=urlencode(qs)))
+
+    async def __aenter__(self) -> "VLinkerRemoteWS":
+        if self._ws_transport is not None:
+            self._ws = self._ws_transport
+        else:
+            import websockets
+            url = self._build_ws_url()
+            headers = {"x-internal-token": self.token} if self.token else None
+            self._ws = await websockets.connect(url, additional_headers=headers, open_timeout=10.0)
+
+        # Consome handshake inicial bridge_ready (ou erro de sessão/ocupação)
+        raw_hello = await asyncio.wait_for(self._ws.recv(), timeout=5.0)
+        hello = json.loads(raw_hello)
+        if hello.get("type") == "error":
+            raise RuntimeError(f"Bridge rejeitou conexão: {hello.get('error')} — {hello.get('detail', '')}")
+
+        await self.base_adapter_reset()
+        if self.protocol != "0":
+            await self.cmd(f"ATSP{self.protocol}", context="Configuração inicial de protocolo (Remote WS)")
+            self._update_protocol_state_from_code(self.protocol)
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb) -> None:
+        if self._ws is not None:
+            try:
+                await self.restore_default_state()
+            except Exception:
+                pass
+            try:
+                await self._ws.close()
+            except Exception:
+                pass
+            self._ws = None
+
+    async def cmd(self, command: str, timeout: float = 3.5, context: str = "") -> str:
+        """
+        Envia comando AT/Hex via ponte WebSocket correlacionado por req_id único,
+        aguardando resposta completa até '>' no celular e gravando Evidence Record idêntico.
+        """
+        if self._ws is None:
+            raise RuntimeError("Conexão WebSocket remota não inicializada.")
+
+        import uuid
+        self._cmd_seq += 1
+        req_id = f"req-{self._cmd_seq}-{uuid.uuid4().hex[:8]}"
+        effective_timeout_s = max(0.5, float(timeout) + self.timeout_margin_s)
+        timeout_ms = int(effective_timeout_s * 1000)
+
+        payload = {
+            "type": "cmd",
+            "req_id": req_id,
+            "cmd": command.strip(),
+            "timeout_ms": timeout_ms,
+        }
+        t0 = time.perf_counter()
+        await self._ws.send(json.dumps(payload))
+
+        deadline = asyncio.get_running_loop().time() + effective_timeout_s + 0.5
+        msg: Optional[Dict[str, Any]] = None
+        while True:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                msg = {"req_id": req_id, "raw": "", "error": "TIMEOUT", "uncertain": True}
+                break
+            try:
+                raw_pkt = await asyncio.wait_for(self._ws.recv(), timeout=remaining)
+            except asyncio.TimeoutError:
+                msg = {"req_id": req_id, "raw": "", "error": "TIMEOUT", "uncertain": True}
+                break
+            pkt = json.loads(raw_pkt)
+            if pkt.get("type") == "pong":
+                continue
+            if pkt.get("type") == "cmd_result" and pkt.get("req_id") == req_id:
+                msg = pkt
+                break
+            if pkt.get("type") == "error":
+                msg = {"req_id": req_id, "raw": "", "error": pkt.get("error", "BRIDGE_ERROR"), "uncertain": False}
+                break
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        raw_str = str((msg or {}).get("raw", ""))
+        err_code = (msg or {}).get("error")
+
+        resp = (
+            raw_str.replace("\r", "\n")
+            .replace(">", "")
+            .strip()
+        )
+        if err_code == "TIMEOUT" and not resp:
+            verdict = "TIMEOUT"
+        elif err_code and str(err_code).startswith("UNCERTAIN_RESULT"):
+            verdict = "UNCERTAIN_RESULT"
+        elif err_code and not resp:
+            verdict = str(err_code)
+        else:
+            verdict = classify_response_result(resp)
+
+        self.evidence_log.append(
+            {
+                "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "command_sent": command.strip(),
+                "response_received": resp,
+                "protocol_code": self.active_protocol_code,
+                "protocol_identified": self.active_protocol_name,
+                "protocol_family": self.active_protocol_family,
+                "physical_pins": self.active_physical_pins,
+                "tx_header": self.current_tx_header,
+                "latency_ms": elapsed_ms,
+                "result": verdict,
+                "context": context,
+            }
+        )
+        return resp
+
+
 def print_kline_pin_topology_guide() -> None:
     """Exibe o mapa pericial separando K-Line no Pino 7 de K-Line multiplexada em outros pinos."""
     print("\n📌 MAPA DE ARQUITETURA K-LINE: PINO 7 NATIVO vs PINOS MULTIPLEXADOS EXTERNOS")
@@ -1009,6 +1162,10 @@ async def main() -> None:
     parser.add_argument("--year", type=int, default=None, help="Ano do veículo (2000+)")
     parser.add_argument("--vin", default="", help="VIN de 17 caracteres para identificar montadora e ano")
     parser.add_argument("--show-kline-pins", action="store_true", help="Exibe tabela técnica separando K-Line Pino 7 de K-Line multiplexada em outros pinos")
+    parser.add_argument("--remote-bridge", action="store_true", help="Usa a ponte WebSocket remota (/ws/vlinker-internal) via celular em vez do BLE local")
+    parser.add_argument("--bridge-url", default="ws://127.0.0.1:8000/ws/vlinker-internal", help="URL WebSocket da ponte remota vLinker")
+    parser.add_argument("--bridge-device-id", default="default_vlinker", help="ID do adaptador vLinker na ponte remota")
+    parser.add_argument("--bridge-session-id", default="", help="ID da sessão diagnóstica na ponte remota")
     parser.add_argument("cmds", nargs="*", help="Comandos AT/OBD/UDS/KWP a enviar")
     args = parser.parse_args()
 
@@ -1053,7 +1210,17 @@ async def main() -> None:
         if not any([args.handshake, args.detect_protocol, args.test_can, args.test_kline, args.init_iso9141, args.init_kwp_5baud, args.init_kwp_fast, args.cmds]):
             return
 
-    async with VLinkerBLE(protocol=effective_proto) as vl:
+    vl_ctx = (
+        VLinkerRemoteWS(
+            protocol=effective_proto,
+            bridge_url=args.bridge_url,
+            device_id=args.bridge_device_id,
+            session_id=args.bridge_session_id,
+        )
+        if args.remote_bridge
+        else VLinkerBLE(protocol=effective_proto)
+    )
+    async with vl_ctx as vl:
         if args.handshake:
             await run_quick_handshake(vl, vehicle_plan=vehicle_plan)
             return

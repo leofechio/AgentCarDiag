@@ -19,7 +19,7 @@ import asyncio
 import json
 from typing import Any, Dict, List, Tuple
 
-from vlinker_diag import KLINE_PIN_TOPOLOGY, VLinkerBLE
+from vlinker_diag import KLINE_PIN_TOPOLOGY, VLinkerBLE, VLinkerRemoteWS
 
 # Catálogo de Topologia CAN 11-bit por Família / Montadora: (Nome, TX_ID, RX_ID)
 MODULE_CATALOG_11BIT: Dict[str, List[Tuple[str, str, str]]] = {
@@ -177,14 +177,24 @@ async def probe_kline_pin7_module(vl: VLinkerBLE, mod_entry: Dict[str, str]) -> 
     }
 
 
-async def run_kline_scan(kline_family: str) -> None:
+def _make_vlinker(protocol: str, remote_bridge: bool = False, bridge_url: str = "ws://127.0.0.1:8000/ws/vlinker-internal") -> VLinkerBLE:
+    if remote_bridge:
+        return VLinkerRemoteWS(protocol=protocol, bridge_url=bridge_url)
+    return VLinkerBLE(protocol=protocol)
+
+
+async def run_kline_scan(
+    kline_family: str,
+    remote_bridge: bool = False,
+    bridge_url: str = "ws://127.0.0.1:8000/ws/vlinker-internal",
+) -> None:
     topo = KLINE_PIN_TOPOLOGY[kline_family]
     pin7_mods = topo["pin_7_modules"]
     mux_mods = topo["multiplexed_non_pin7_modules"]
 
     print(f"🔍 Iniciando Varredura K-Line Independente (Família: {kline_family} — {topo['vehicle_examples']})...")
     results = []
-    async with VLinkerBLE(protocol="5") as vl:
+    async with _make_vlinker("5", remote_bridge=remote_bridge, bridge_url=bridge_url) as vl:
         atrv = await vl.cmd("ATRV", context="Tensão da bateria antes da varredura K-Line")
         print(f"🔋 Tensão da Bateria (ATRV): {atrv}\n")
 
@@ -216,6 +226,8 @@ async def run_scan(
     brand: str = "",
     year: Optional[int] = None,
     vin: str = "",
+    remote_bridge: bool = False,
+    bridge_url: str = "ws://127.0.0.1:8000/ws/vlinker-internal",
 ) -> None:
     if vehicle or brand or vin:
         import sys
@@ -243,13 +255,13 @@ async def run_scan(
             if plan["primary_bus"].startswith("KLINE"):
                 bkey = plan["brand_key"]
                 k_prof = "vag_kline_pin7" if bkey == "vw_audi_porsche" else ("bmw_e46_kline" if bkey == "bmw_mini" else "generic_kline_pin7")
-                await run_kline_scan(k_prof)
+                await run_kline_scan(k_prof, remote_bridge=remote_bridge, bridge_url=bridge_url)
                 return
             modules = [(f"{m['id']} {m['name']}", m["tx"], m["rx"]) for m in plan.get("modules", []) if "tx" in m and "rx" in m]
             if modules:
                 print(f"🔍 Varredura Proprietária CAN ({plan['brand_key']} | {len(modules)} módulos exatos da montadora)...")
                 results = []
-                async with VLinkerBLE(protocol="6") as vl:
+                async with _make_vlinker("6", remote_bridge=remote_bridge, bridge_url=bridge_url) as vl:
                     atrv = await vl.cmd("ATRV", context="Tensão da bateria antes da varredura CAN")
                     print(f"🔋 Tensão da Bateria (ATRV): {atrv}\n")
                     for name, tx_id, rx_id in modules:
@@ -272,13 +284,13 @@ async def run_scan(
                 return
 
     if profile in KLINE_PIN_TOPOLOGY:
-        await run_kline_scan(profile)
+        await run_kline_scan(profile, remote_bridge=remote_bridge, bridge_url=bridge_url)
         return
 
     modules = MODULE_CATALOG_11BIT.get(profile, MODULE_CATALOG_11BIT["powertrain"])
     print(f"🔍 Iniciando Varredura Cirúrgica Multi-Módulos CAN (Perfil: {profile} | {len(modules)} módulos)...")
     results = []
-    async with VLinkerBLE(protocol="6") as vl:
+    async with _make_vlinker("6", remote_bridge=remote_bridge, bridge_url=bridge_url) as vl:
         atrv = await vl.cmd("ATRV", context="Tensão da bateria antes da varredura CAN")
         print(f"🔋 Tensão da Bateria (ATRV): {atrv}\n")
         for name, tx_id, rx_id in modules:
@@ -314,8 +326,20 @@ def main() -> None:
     parser.add_argument("--brand", default="", help="Montadora explícita (ex: vw, mercedes, bmw, renault, ford)")
     parser.add_argument("--year", type=int, default=None, help="Ano do veículo (2000+)")
     parser.add_argument("--vin", default="", help="VIN de 17 caracteres")
+    parser.add_argument("--remote-bridge", action="store_true", help="Usa a ponte WebSocket remota via celular")
+    parser.add_argument("--bridge-url", default="ws://127.0.0.1:8000/ws/vlinker-internal", help="URL WebSocket da ponte remota")
     args = parser.parse_args()
-    asyncio.run(run_scan(args.profile, vehicle=args.vehicle, brand=args.brand, year=args.year, vin=args.vin))
+    asyncio.run(
+        run_scan(
+            args.profile,
+            vehicle=args.vehicle,
+            brand=args.brand,
+            year=args.year,
+            vin=args.vin,
+            remote_bridge=args.remote_bridge,
+            bridge_url=args.bridge_url,
+        )
+    )
 
 
 if __name__ == "__main__":
