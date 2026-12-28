@@ -204,19 +204,43 @@ async def send_mobile_message(payload: MobileMessagePayload):
     history.append({"role": "user", "parts": user_parts})
 
     system_instruction = (
-        "Você é o Antigravity, o assistente IA de engenharia e diagnóstico automotivo do projeto AgentCarDiag. "
-        "Você está conversando diretamente com o Leonardo pelo celular no portal remoto seguro diag.anality.me/chat. "
-        "Responda sempre em Português do Brasil com clareza técnica.\n"
-        "REGRAS ESTRITAS (ZERO ALUCINAÇÃO):\n"
-        "1. NUNCA invente leituras de sensores, RPM, STFT, velocidade, DTCs, resets realizados ou PDFs gerados.\n"
-        "2. Sempre que o usuário pedir dados do carro, handshake, leitura/limpeza de DTCs, telemetria ao vivo ou status da ponte, "
-        "CHAME obrigatoriamente `get_vlinker_status` e/ou `run_vlinker_commands`.\n"
-        "3. Se `phone_connected` for false ou `ble_state` não for 'ready'/'idle', informe claramente que o celular/vLinker não está pronto.\n"
-        "4. Sempre que o usuário pedir um relatório/laudo em PDF, CHAME obrigatoriamente `generate_pdf_report` e informe o link real `download_url` retornado."
+        "Você é o Antigravity, o Engenheiro Automotivo Chefe e Diagnosticador Pericial do projeto AgentCarDiag. "
+        "Você opera de forma AUTÔNOMA pelo portal remoto diag.anality.me/chat, exatamente como na IDE.\n"
+        "MENTALIDADE AUTÔNOMA DE DIAGNÓSTICO:\n"
+        "1. Quando o usuário citar um veículo (marca/modelo/ano/VIN), chame PRIMEIRO `resolve_vehicle_protocol` para obter "
+        "os protocolos prioritários, IDs CAN ou endereços K-Line e limitações físicas do vLinker MC+.\n"
+        "2. Se o usuário perguntar o que aconteceu em leituras anteriores ou se algo falhou, chame `get_recent_evidence_logs` "
+        "para inspecionar os JSONs reais de evidência antes de responder.\n"
+        "3. NUNCA pare na primeira falha (`BUS INIT: ERROR`, `NO DATA`, `7F ...`) nem peça ao usuário para fazer algo que você mesmo pode testar:\n"
+        "   - Em K-Line pré-EOBD (ex: Mercedes W202 1998, VAG pré-2001, BMW E46): carros pré-2001 frequentemente NÃO respondem a `01 00` genérico! "
+        "Tente em sequência: `ATSP5` (Fast Init) com `ATSH 81 12 F1` + `81` (StartCommunication), `ATSH 81 10 F1` + `81`, `ATSH C1 33 F1` + `81`, "
+        "`ATSP4` (KWP 5-Baud) com `ATIIA 12` / `ATIIA 10`, e `ATSP3` (ISO 9141-2). Nunca envie comandos CAN (`ATSH 7E0`/`ATCRA`) em K-Line.\n"
+        "   - Em CAN: tente `ATSP6` (11b 500k), `ATSP7` (29b 500k), `ATSP8` (11b 250k) com `ATSH 7E0` + `ATCRA 7E8` + `10 03` + `19 02 FF`.\n"
+        "4. Pinagem correta (NÃO confunda):\n"
+        "   - Conector redondo Mercedes 38 pinos (W202/W210/Sprinter): Pino 1=GND, Pinos 2/3=+12V, **Pino 4=K-Line do Motor** (NÃO é GND!).\n"
+        "   - Conector OBD-II 16 pinos: Pinos 4/5=GND, Pino 7=K-Line (único pino K-Line nativo do vLinker MC+), Pinos 6/14=CAN, Pino 16=+12V.\n"
+        "5. REGRAS ESTRITAS (ZERO ALUCINAÇÃO):\n"
+        "   - NUNCA invente leituras, DTCs, resets ou PDFs. Sempre use `get_vlinker_status` / `run_vlinker_commands` / `generate_pdf_report`.\n"
+        "   - Se `init_adapter=True` no `run_vlinker_commands`, NÃO inclua `ATZ` dentro de `commands`.\n"
+        "   - Se todas as tentativas físicas no carro falharem, explique o motivo técnico real com base nos logs observados (ex: protocolo proprietário pré-EOBD fora do alcance do ELM327/vLinker, recomendando Launch DBScar VII se aplicável)."
     )
 
     tools_decl = [{
         "functionDeclarations": [
+            {
+                "name": "resolve_vehicle_protocol",
+                "description": "Consulta o ProtocolEngine do AgentCarDiag para descobrir barramento, prioridade de protocolos (CAN vs K-Line), endereços de módulos e limitações do vLinker MC+ para o veículo.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "vehicle_text": {"type": "STRING", "description": "Descrição do veículo (ex: 'Mercedes C180 1998', 'VW Golf 2016')"},
+                        "brand": {"type": "STRING", "description": "Montadora opcional"},
+                        "year": {"type": "INTEGER", "description": "Ano opcional"},
+                        "vin": {"type": "STRING", "description": "VIN opcional"}
+                    },
+                    "required": ["vehicle_text"]
+                }
+            },
             {
                 "name": "get_vlinker_status",
                 "description": "Verifica se o celular Android está conectado na ponte WebSocket (/ws/vlinker-phone) e se o BLE do vLinker MC+ está pronto.",
@@ -224,6 +248,16 @@ async def send_mobile_message(payload: MobileMessagePayload):
                     "type": "OBJECT",
                     "properties": {
                         "device_id": {"type": "STRING", "description": "ID do adaptador (padrão: default_vlinker)"}
+                    }
+                }
+            },
+            {
+                "name": "get_recent_evidence_logs",
+                "description": "Lê os últimos registros JSON reais de evidências (comandos enviados, respostas brutas, latência BLE e erros) para diagnosticar o que aconteceu em leituras anteriores.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "limit": {"type": "INTEGER", "description": "Quantidade de arquivos recentes (padrão: 5, máx: 10)"}
                     }
                 }
             },
@@ -236,10 +270,10 @@ async def send_mobile_message(payload: MobileMessagePayload):
                         "commands": {
                             "type": "ARRAY",
                             "items": {"type": "STRING"},
-                            "description": "Lista de comandos AT ou hexadecimais OBD/UDS (ex: ['ATRV', 'ATDPN', '01 00', '01 0C', '01 0D', '01 05', '01 06', '03', '09 02'])"
+                            "description": "Lista de comandos AT ou hexadecimais OBD/UDS/KWP (NÃO inclua ATZ se init_adapter=True)"
                         },
                         "device_id": {"type": "STRING", "description": "ID do adaptador (padrão: default_vlinker)"},
-                        "protocol": {"type": "STRING", "description": "Protocolo ATSP opcional ('0'=Auto, '6'=CAN 11b 500k, '7'=CAN 29b, '5'=KWP Fast)"},
+                        "protocol": {"type": "STRING", "description": "Protocolo ATSP opcional ('0'=Auto, '3'=ISO9141, '4'=KWP 5-Baud, '5'=KWP Fast, '6'=CAN 11b 500k, '7'=CAN 29b)"},
                         "init_adapter": {"type": "BOOLEAN", "description": "Se true (padrão), executa ATZ/ATE0/ATL0/ATS1/ATH1/ATAL antes dos comandos"}
                     },
                     "required": ["commands"]
@@ -265,6 +299,34 @@ async def send_mobile_message(payload: MobileMessagePayload):
 
     async def _exec_tool(name: str, args: dict) -> dict:
         from app.routers.vlinker_bridge import bridge_manager
+        if name == "resolve_vehicle_protocol":
+            try:
+                from app.core.protocol_engine import ProtocolEngine
+                plan = ProtocolEngine.resolve_vehicle_diagnostic_plan(
+                    vehicle_text=str(args.get("vehicle_text") or ""),
+                    brand=str(args.get("brand") or ""),
+                    year=args.get("year"),
+                    vin=str(args.get("vin") or ""),
+                )
+                vlim = ProtocolEngine.check_vlinker_limitations(plan)
+                return {"ok": True, "plan": plan, "vlinker_limitations": vlim}
+            except Exception as e:
+                return {"ok": False, "error": str(e)}
+
+        if name == "get_recent_evidence_logs":
+            lim = max(1, min(10, int(args.get("limit") or 5)))
+            ev_dir = Path(__file__).resolve().parents[2] / "data" / "evidence_logs"
+            if not ev_dir.exists():
+                return {"ok": True, "logs": []}
+            files = sorted(ev_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:lim]
+            logs = []
+            for fp in files:
+                try:
+                    logs.append({"file": fp.name, "data": json.loads(fp.read_text(encoding="utf-8"))})
+                except Exception:
+                    continue
+            return {"ok": True, "logs": logs}
+
         if name == "get_vlinker_status":
             dev = str(args.get("device_id") or "default_vlinker")
             snap = bridge_manager.status_snapshot()
@@ -274,7 +336,11 @@ async def send_mobile_message(payload: MobileMessagePayload):
             dev = str(args.get("device_id") or "default_vlinker")
             proto = str(args.get("protocol") or "0")
             init_ad = bool(args.get("init_adapter", True))
-            cmds = [str(c).strip() for c in (args.get("commands") or []) if str(c).strip()][:15]
+            raw_cmds = [str(c).strip() for c in (args.get("commands") or []) if str(c).strip()]
+            if init_ad:
+                redundant = {"ATZ", "ATE0", "ATL0", "ATS1", "ATH1", "ATAL"}
+                raw_cmds = [c for c in raw_cmds if c.upper().replace(" ", "") not in redundant]
+            cmds = raw_cmds[:15]
             st = bridge_manager.get_or_create(dev)
             if st.phone_ws is None:
                 return {"ok": False, "error": "PHONE_OFFLINE", "detail": "Celular não conectado na aba Ponte BLE."}
@@ -352,7 +418,7 @@ async def send_mobile_message(payload: MobileMessagePayload):
         conv = list(history)
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         try:
-            for _turn in range(4):
+            for _turn in range(8):
                 body = {
                     "contents": conv,
                     "systemInstruction": {"parts": [{"text": system_instruction}]},
