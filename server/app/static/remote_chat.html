@@ -431,15 +431,21 @@
       container.scrollTop = container.scrollHeight;
     }
 
+    let _lastTranscriptSig = '';
     async function fetchTranscript() {
+      if (isSending) return;
       try {
         const res = await fetch('/api/remote/transcript');
         if (!res.ok) return;
         const data = await res.json();
+        const msgs = data.messages || [];
+        const sig = msgs.length + ':' + (msgs.length ? (msgs[msgs.length - 1].time + '|' + msgs[msgs.length - 1].content.length) : '');
+        if (sig === _lastTranscriptSig) return;
+        _lastTranscriptSig = sig;
         const container = document.getElementById('chat-stream');
         container.innerHTML = '';
-        if (data.messages && data.messages.length > 0) {
-          data.messages.forEach(m => appendMessage(m.role, m.content, m.image, m.images || []));
+        if (msgs.length > 0) {
+          msgs.forEach(m => appendMessage(m.role, m.content, m.image, m.images || []));
         } else {
           appendMessage('assistant', '👋 Olá Leonardo! O portal remoto do Antigravity está conectado. Você pode enviar perguntas, comandar o servidor ou anexar vários prints e fotos simultaneamente.');
         }
@@ -592,8 +598,11 @@
       }
     });
 
-    // Carrega o histórico assim que abre no celular
-    document.addEventListener('DOMContentLoaded', fetchTranscript);
+    // Carrega o histórico ao abrir e sincroniza mensagens proativas a cada 2.5s
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchTranscript();
+      setInterval(fetchTranscript, 2500);
+    });
   </script>
 </body>
 </html>
