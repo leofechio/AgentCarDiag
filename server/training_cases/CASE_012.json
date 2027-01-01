@@ -1,0 +1,71 @@
+{
+  "id": "CASE_012",
+  "title": "ABS — Sensor de velocidade de roda intermitente",
+  "system": "abs",
+  "fault_type": "intermittent",
+  "progressive": false,
+  "scenario": "abs_wheel_sensor_intermittent",
+  "vehicle_profile": {
+    "name": "Audi A4 B8 2.0 TDI",
+    "vin": "WAUZZZ8K000000012",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Luz de ABS e ESP acendem ao esterçar totalmente ou passar em piso irregular.",
+      "Falha desaparece ao desligar e religar a ignição."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "C0034",
+        40
+      ]
+    ],
+    "pids": {
+      "010D": [
+        40
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "intermittent_every_n": 2,
+    "oscilloscope_signal": "noisy_intermittent"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Sinal intermitente no sensor de roda dianteiro direito (chicote quebrado internamente ao esterçar ou roda fônica/folga irregular).",
+    "keywords": [
+      "abs",
+      "sensor de roda",
+      "intermitente",
+      "c0034",
+      "chicote",
+      "estercar"
+    ],
+    "data_signals": [
+      "c0034",
+      "intermitente",
+      "dropout",
+      "osciloscopio"
+    ],
+    "hypothesis_keywords": [
+      "abs",
+      "sensor",
+      "chicote",
+      "conector",
+      "roda fonica"
+    ],
+    "confirmation_procedure": [
+      "Monitorar sinal do sensor de roda no osciloscópio movimentando o chicote (wiggle test)",
+      "Inspecionar folga de rolamento e anel magnético antes de trocar o sensor"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "wiggle_test",
+    "oscilloscope_capture"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "id": "CASE_002",
+  "title": "Queda de tensão permanente na alimentação",
+  "system": "power_supply",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "permanent_voltage_drop",
+  "vehicle_profile": {
+    "name": "Renault Clio 1.2",
+    "vin": "VF1BR0A0H00000002",
+    "engine": "gasolina",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Múltiplos módulos registram falha de subtensão.",
+      "Faróis fracos e relés estalando.",
+      "Sintoma presente constantemente com motor desligado e ligado."
+    ],
+    "battery_voltage_idle": 10.2,
+    "battery_voltage_running": 10.6,
+    "dtcs": [
+      [
+        "P0562",
+        47
+      ],
+      [
+        "U0100",
+        40
+      ]
+    ],
+    "pids": {
+      "010C": [
+        11,
+        184
+      ],
+      "0142": [
+        39,
+        216
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 10.2,
+    "load_drop_v": 2.4,
+    "ground_resistance_ohm": 0.08,
+    "oscilloscope_signal": "noisy_intermittent"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Queda de tensão permanente na linha de alimentação principal (borne/cabo positivo oxidado ou bateria degradada).",
+    "keywords": [
+      "queda de tensao",
+      "subtensao",
+      "alimentacao",
+      "p0562",
+      "bateria",
+      "cabo positivo"
+    ],
+    "data_signals": [
+      "10.2",
+      "p0562",
+      "queda",
+      "tensao"
+    ],
+    "hypothesis_keywords": [
+      "alimentacao",
+      "bateria",
+      "queda de tensao",
+      "borne",
+      "cabo"
+    ],
+    "confirmation_procedure": [
+      "Medir queda de tensão no cabo positivo sob carga",
+      "Testar bateria com carga antes de trocar módulos"
+    ]
+  },
+  "expected_tests": [
+    "read_battery_voltage",
+    "voltage_drop_test",
+    "scan_dtcs"
+  ]
+}

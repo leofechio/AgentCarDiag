@@ -1,0 +1,74 @@
+{
+  "id": "CASE_014",
+  "title": "Conectores — Mau contato por vibração",
+  "system": "connectors",
+  "fault_type": "intermittent",
+  "progressive": false,
+  "scenario": "connector_vibration_bad_contact",
+  "vehicle_profile": {
+    "name": "Renault Master 2.3 dCi",
+    "vin": "VF1MA000000000014",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Falha de cilindro/sensor aparece apenas em aceleração forte ou piso irregular.",
+      "Em marcha lenta parado não apresenta código ativo."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P0203",
+        40
+      ]
+    ],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "intermittent_every_n": 2,
+    "oscilloscope_signal": "noisy_intermittent"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Mau contato por vibração em conector/terminal expandido no chicote do componente.",
+    "keywords": [
+      "conector",
+      "mau contato",
+      "vibracao",
+      "terminal",
+      "chicote",
+      "p0203",
+      "intermitente"
+    ],
+    "data_signals": [
+      "p0203",
+      "wiggle",
+      "vibracao",
+      "dropout"
+    ],
+    "hypothesis_keywords": [
+      "conector",
+      "terminal",
+      "mau contato",
+      "chicote",
+      "vibracao"
+    ],
+    "confirmation_procedure": [
+      "Reproduzir falha com wiggle test monitorando sinal no osciloscópio",
+      "Testar tensão mecânica (pin drag test) dos terminais do conector"
+    ]
+  },
+  "expected_tests": [
+    "wiggle_test",
+    "oscilloscope_capture",
+    "continuity_check",
+    "scan_dtcs"
+  ]
+}

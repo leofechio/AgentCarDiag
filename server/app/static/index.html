@@ -190,6 +190,12 @@
         Engenharia &amp; Casos Reais
         <span class="tab-badge" id="platform-health-badge" style="background: #10b981; color: #000; font-weight: bold;">EPISTEMIC</span>
       </button>
+
+      <button class="tab-btn" id="tab-training" role="tab" aria-selected="false" aria-controls="panel-training" onclick="switchTab('training')" style="background: linear-gradient(135deg, rgba(56,189,248,0.20), rgba(168,85,247,0.20)); border-color: #38bdf8; font-weight: bold;">
+        <span class="tab-icon" aria-hidden="true">🧪</span>
+        Laboratório IA
+        <span class="tab-badge" id="training-badge" style="background: #38bdf8; color: #000; font-weight: bold;">15 CASOS</span>
+      </button>
     </nav>
 
     <!-- ─── TAB CONTENT ─────────────────────────────────────────────────── -->
@@ -1840,6 +1846,75 @@
         </div>
       </section>
 
+      <!-- DIAGNOSTIC TRAINING LAB PANEL -->
+      <section class="tab-panel" id="panel-training" role="tabpanel" aria-labelledby="tab-training">
+        <div style="padding: 18px; max-width: 1320px; margin: 0 auto;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <h2 style="margin:0; font-size:20px; color:#38bdf8;">🧪 Laboratório de Diagnóstico Automotivo (Training Mode v1)</h2>
+              <p style="margin:4px 0 0; font-size:12px; color:var(--text-muted);">15 cenários isolados (Normal, Permanente, Intermitente e Progressivo) • Rubrica de 100 pontos • Gabarito oculto</p>
+            </div>
+            <button class="btn btn-primary" onclick="loadTrainingDashboard()" style="padding:8px 14px; font-size:12px;">🔄 Atualizar Métricas</button>
+          </div>
+
+          <!-- KPI Cards -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:16px;">
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:11px; color:var(--text-muted);">CASOS CONCLUÍDOS</div>
+              <div id="tr-kpi-completed" style="font-size:26px; font-weight:800; color:#38bdf8; margin-top:4px;">—</div>
+            </div>
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:11px; color:var(--text-muted);">TAXA DE ACERTO (≥ 70)</div>
+              <div id="tr-kpi-passrate" style="font-size:26px; font-weight:800; color:#10b981; margin-top:4px;">—</div>
+            </div>
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:11px; color:var(--text-muted);">MÉDIA DE PONTUAÇÃO</div>
+              <div id="tr-kpi-avg" style="font-size:26px; font-weight:800; color:#f59e0b; margin-top:4px;">—</div>
+            </div>
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:11px; color:var(--text-muted);">EXECUÇÕES NO HISTÓRICO</div>
+              <div id="tr-kpi-runs" style="font-size:26px; font-weight:800; color:#a855f7; margin-top:4px;">—</div>
+            </div>
+          </div>
+
+          <!-- Gráfico de Evolução + Erros Recorrentes -->
+          <div style="display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-bottom:16px;">
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:#e2e8f0;">📈 Evolução de Pontuação (últimas 50 execuções)</div>
+              <div id="tr-evolution-chart" style="width:100%; min-height:170px;"></div>
+            </div>
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:#f87171;">⚠️ Erros Recorrentes</div>
+              <div id="tr-recurring-errors" style="display:flex; flex-direction:column; gap:8px; font-size:12px;"></div>
+            </div>
+          </div>
+
+          <!-- Bancada Interativa + Tabela dos 15 Casos -->
+          <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:14px;">
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:#e2e8f0;">📋 Banco de 15 Casos de Treinamento</div>
+              <div id="tr-cases-table" style="max-height:420px; overflow-y:auto;"></div>
+            </div>
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:#38bdf8;">🔬 Bancada Virtual Ativa</div>
+              <div id="tr-live-session" style="font-size:12px; color:var(--text-muted);">Selecione um caso na tabela ao lado para abrir uma sessão isolada de medições.</div>
+            </div>
+          </div>
+
+          <!-- Replay Real de Campo (DBScar VII + Frotas) -->
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:16px;">
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:#38bdf8;">🔌 Evidências Reais — LAUNCH DBScar VII</div>
+              <div id="tr-replay-dbscar" style="display:flex; flex-direction:column; gap:10px; font-size:12px;"></div>
+            </div>
+            <div style="background:var(--bg-panel-alt); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
+              <div style="font-size:13px; font-weight:700; margin-bottom:10px; color:#f59e0b;">🚚 Replay de Frota — Saúde Preditiva (Flight Logs)</div>
+              <div id="tr-replay-fleet" style="display:flex; flex-direction:column; gap:10px; font-size:12px;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
     </main>
   </div><!-- /main-content -->
 </div><!-- /app -->
@@ -2386,6 +2461,7 @@
 <script src="/static/workshops.js?v=1"></script>
 <script src="/static/xpro.js?v=1"></script>
 <script src="/static/platform.js?v=1"></script>
+<script src="/static/training.js?v=1"></script>
 <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: "dark" });</script>
 
 <style>

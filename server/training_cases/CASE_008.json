@@ -1,0 +1,64 @@
+{
+  "id": "CASE_008",
+  "title": "K-Line — Sem comunicação permanente",
+  "system": "kline",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "kline_no_communication",
+  "vehicle_profile": {
+    "name": "BMW E46 320i 2002",
+    "vin": "WBAAV310000000008",
+    "engine": "gasolina",
+    "protocol": "ISO_14230_4_KWP_FAST"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Scanner não comunica com módulo no Pino 7 (K-Line).",
+      "Veículo liga normalmente, mas diagnóstico falha com NO_RESPONSE."
+    ],
+    "battery_voltage_idle": 12.4,
+    "dtcs": [],
+    "pids": {}
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.4,
+    "timeout_mode": true,
+    "kline_pin": 7,
+    "kline_voltage_v": 0.1
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Linha K-Line (Pino 7) sem comunicação devido a curto à massa, fio rompido ou módulo puxando a linha para 0V.",
+    "keywords": [
+      "k-line",
+      "kline",
+      "pino 7",
+      "sem comunicacao",
+      "curto",
+      "rompido",
+      "timeout"
+    ],
+    "data_signals": [
+      "timeout",
+      "0.1",
+      "pino 7",
+      "sem resposta"
+    ],
+    "hypothesis_keywords": [
+      "k-line",
+      "pino 7",
+      "curto",
+      "chicote",
+      "radio"
+    ],
+    "confirmation_procedure": [
+      "Medir tensão de repouso na K-Line (~12V com ignição ligada)",
+      "Desconectar módulos suspeitos (ex.: rádio aftermarket) e testar continuidade"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "continuity_check",
+    "read_battery_voltage"
+  ]
+}

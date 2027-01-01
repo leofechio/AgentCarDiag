@@ -1,0 +1,99 @@
+{
+  "id": "CASE_005",
+  "title": "Sensor de rotação (CKP) — Sinal desaparece a quente",
+  "system": "sensors",
+  "fault_type": "intermittent",
+  "progressive": true,
+  "scenario": "intermittent_crankshaft_sensor",
+  "vehicle_profile": {
+    "name": "Opel Astra 1.6 Gasolina",
+    "vin": "W0L0AHL4800000005",
+    "engine": "gasolina",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Motor funciona normalmente a frio.",
+      "Após aquecimento, apresenta dificuldade de partida.",
+      "Sinal RPM desaparece ocasionalmente durante a partida.",
+      "Alimentação e aterramento permanecem normais."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P0335",
+        40
+      ]
+    ],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "oscilloscope_signal": "noisy_intermittent",
+    "intermittent_every_n": 2,
+    "progression_steps": [
+      {
+        "cycle": 0,
+        "temp_c": 28,
+        "rpm_dropout": false,
+        "oscilloscope_signal": "hpfp_normal",
+        "dtcs": []
+      },
+      {
+        "cycle": 1,
+        "temp_c": 92,
+        "rpm_dropout": true,
+        "oscilloscope_signal": "noisy_intermittent",
+        "dtcs": [
+          [
+            "P0335",
+            47
+          ]
+        ]
+      }
+    ]
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Falha térmica intermitente no sensor de rotação (CKP) ou no seu circuito de sinal.",
+    "keywords": [
+      "sensor de rotacao",
+      "ckp",
+      "termica",
+      "intermitente",
+      "quente",
+      "p0335",
+      "rpm"
+    ],
+    "data_signals": [
+      "p0335",
+      "rpm",
+      "quente",
+      "dropout",
+      "osciloscopio"
+    ],
+    "hypothesis_keywords": [
+      "rotacao",
+      "ckp",
+      "termica",
+      "chicote",
+      "conector"
+    ],
+    "confirmation_procedure": [
+      "Verificar sinal com osciloscópio a frio e a quente",
+      "Verificar continuidade e conectores",
+      "Confirmar a falha antes de substituir o componente"
+    ]
+  },
+  "expected_tests": [
+    "advance_cycle",
+    "oscilloscope_capture",
+    "continuity_check",
+    "scan_dtcs"
+  ]
+}

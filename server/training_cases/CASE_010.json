@@ -1,0 +1,72 @@
+{
+  "id": "CASE_010",
+  "title": "Arranque — Queda severa de tensão sob carga",
+  "system": "starter",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "starter_cranking_voltage_drop",
+  "vehicle_profile": {
+    "name": "Citroën Berlingo 1.6 HDi",
+    "vin": "VF77J9HP000000010",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Partida pesada e lenta mesmo com bateria recém-carregada.",
+      "Painel apaga durante o acionamento do motor de arranque."
+    ],
+    "battery_voltage_idle": 12.5,
+    "dtcs": [
+      [
+        "P0562",
+        40
+      ]
+    ],
+    "pids": {
+      "0142": [
+        48,
+        212
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.5,
+    "load_drop_v": 4.2,
+    "ground_resistance_ohm": 0.12
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Queda excessiva de tensão sob carga durante o arranque (motor de arranque em curto/pesado ou cabo principal com alta resistência).",
+    "keywords": [
+      "arranque",
+      "queda de tensao",
+      "sob carga",
+      "partida",
+      "cabo",
+      "bateria"
+    ],
+    "data_signals": [
+      "4.2",
+      "queda",
+      "arranque",
+      "12.5"
+    ],
+    "hypothesis_keywords": [
+      "arranque",
+      "bateria",
+      "queda",
+      "cabo",
+      "carga"
+    ],
+    "confirmation_procedure": [
+      "Executar teste de queda de tensão no positivo e negativo durante a partida",
+      "Medir corrente de pico do motor de arranque antes de substituir"
+    ]
+  },
+  "expected_tests": [
+    "read_battery_voltage",
+    "voltage_drop_test",
+    "scan_dtcs"
+  ]
+}

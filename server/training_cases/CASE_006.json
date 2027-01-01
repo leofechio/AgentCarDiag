@@ -1,0 +1,65 @@
+{
+  "id": "CASE_006",
+  "title": "Rede CAN — Comunicação normal",
+  "system": "can",
+  "fault_type": "normal",
+  "progressive": false,
+  "scenario": "can_communication_normal",
+  "vehicle_profile": {
+    "name": "Seat Leon 2.0 TDI",
+    "vin": "VSSZZZ5FZ00000006",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Verificação pós-reparo da rede CAN de alta velocidade (500 kbps).",
+      "Todos os módulos respondem sem erros."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "can_termination_ohm": 60.0,
+    "oscilloscope_signal": "healthy_pwm"
+  },
+  "expected_diagnosis": {
+    "is_normal": true,
+    "root_cause": "Comunicação CAN íntegra e terminação de 60 Ohms dentro do padrão (sem defeito).",
+    "keywords": [
+      "normal",
+      "sem defeito",
+      "can ok",
+      "integra",
+      "60"
+    ],
+    "data_signals": [
+      "60",
+      "sem dtc",
+      "comunicacao",
+      "can"
+    ],
+    "hypothesis_keywords": [
+      "normal",
+      "can",
+      "terminacao",
+      "sem falha"
+    ],
+    "confirmation_procedure": [
+      "Confirmar resposta das ECUs e ausência de códigos U",
+      "Não intervir no chicote"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "continuity_check",
+    "read_pid"
+  ]
+}

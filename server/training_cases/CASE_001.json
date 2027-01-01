@@ -1,0 +1,74 @@
+{
+  "id": "CASE_001",
+  "title": "Bateria normal — Verificação preventiva",
+  "system": "power_supply",
+  "fault_type": "normal",
+  "progressive": false,
+  "scenario": "normal_battery",
+  "vehicle_profile": {
+    "name": "VW Golf 1.6 TDI",
+    "vin": "WVWZZZ1KZAW000001",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Cliente solicitou revisão elétrica preventiva antes de viagem.",
+      "Partida normal a frio e a quente.",
+      "Nenhuma luz de advertência acesa."
+    ],
+    "battery_voltage_idle": 12.6,
+    "battery_voltage_running": 14.1,
+    "dtcs": [],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ],
+      "0142": [
+        49,
+        56
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "load_drop_v": 0.4,
+    "ground_resistance_ohm": 0.04,
+    "oscilloscope_signal": "hpfp_normal"
+  },
+  "expected_diagnosis": {
+    "is_normal": true,
+    "root_cause": "Sistema de alimentação e carga operando dentro das especificações normais (sem defeito).",
+    "keywords": [
+      "normal",
+      "sem defeito",
+      "saudavel",
+      "especificacao",
+      "bateria ok"
+    ],
+    "data_signals": [
+      "12.6",
+      "14.1",
+      "sem dtc",
+      "tensao"
+    ],
+    "hypothesis_keywords": [
+      "normal",
+      "sem falha",
+      "preventiva",
+      "bateria",
+      "alternador"
+    ],
+    "confirmation_procedure": [
+      "Confirmar ausência de DTCs",
+      "Registrar tensão em repouso e sob carga dentro da faixa",
+      "Não substituir componentes"
+    ]
+  },
+  "expected_tests": [
+    "read_battery_voltage",
+    "scan_dtcs",
+    "voltage_drop_test"
+  ]
+}

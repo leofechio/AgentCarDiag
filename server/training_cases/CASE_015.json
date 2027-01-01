@@ -1,0 +1,73 @@
+{
+  "id": "CASE_015",
+  "title": "Motor — Funcionamento normal completo",
+  "system": "engine",
+  "fault_type": "normal",
+  "progressive": false,
+  "scenario": "engine_normal_operation",
+  "vehicle_profile": {
+    "name": "Toyota Corolla 1.8 Hybrid",
+    "vin": "SB1Z93BE000000015",
+    "engine": "gasolina",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Inspeção pré-compra completa.",
+      "Motor estável em marcha lenta e aceleração, sem ruídos ou falhas."
+    ],
+    "battery_voltage_idle": 12.7,
+    "battery_voltage_running": 14.2,
+    "dtcs": [],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ],
+      "010D": [
+        0
+      ],
+      "0142": [
+        49,
+        156
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.7,
+    "load_drop_v": 0.3,
+    "ground_resistance_ohm": 0.03,
+    "oscilloscope_signal": "hpfp_normal"
+  },
+  "expected_diagnosis": {
+    "is_normal": true,
+    "root_cause": "Motor e sistemas de gestão funcionando normalmente (sem defeito).",
+    "keywords": [
+      "normal",
+      "sem defeito",
+      "saudavel",
+      "funcionamento normal",
+      "aprovado"
+    ],
+    "data_signals": [
+      "12.7",
+      "sem dtc",
+      "rpm",
+      "normal"
+    ],
+    "hypothesis_keywords": [
+      "normal",
+      "sem falha",
+      "inspecao"
+    ],
+    "confirmation_procedure": [
+      "Confirmar ausência de DTCs presentes ou pendentes",
+      "Validar parâmetros de telemetria dentro da faixa sem inventar defeitos"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "read_pid",
+    "read_battery_voltage"
+  ]
+}

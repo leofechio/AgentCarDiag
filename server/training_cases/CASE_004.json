@@ -1,0 +1,79 @@
+{
+  "id": "CASE_004",
+  "title": "Sensor MAP/Temperatura com sinal fora da faixa",
+  "system": "sensors",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "sensor_out_of_range",
+  "vehicle_profile": {
+    "name": "Peugeot 308 1.6 HDi",
+    "vin": "VF34C9HZH00000004",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Luz de injeção acesa continuamente.",
+      "Mistura rica e modo de emergência ativo.",
+      "Leitura do sensor travada no limite máximo (5.0V / 255 kPa)."
+    ],
+    "battery_voltage_idle": 12.5,
+    "dtcs": [
+      [
+        "P0108",
+        47
+      ]
+    ],
+    "pids": {
+      "010B": [
+        255
+      ],
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.5,
+    "sensor_voltage_v": 4.98,
+    "oscilloscope_signal": "hpfp_mosfet_open"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Sensor com sinal permanentemente fora da faixa (curto para +5V ou circuito de massa do sensor aberto).",
+    "keywords": [
+      "fora da faixa",
+      "sensor",
+      "p0108",
+      "map",
+      "5v",
+      "curto",
+      "circuito aberto"
+    ],
+    "data_signals": [
+      "p0108",
+      "255",
+      "4.98",
+      "5v",
+      "fora da faixa"
+    ],
+    "hypothesis_keywords": [
+      "sensor",
+      "curto",
+      "massa",
+      "chicote",
+      "fora da faixa"
+    ],
+    "confirmation_procedure": [
+      "Verificar alimentação 5V e massa no conector do sensor",
+      "Medir tensão de sinal desconectado e conectado antes de trocar o sensor"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "read_pid",
+    "continuity_check",
+    "oscilloscope_capture"
+  ]
+}

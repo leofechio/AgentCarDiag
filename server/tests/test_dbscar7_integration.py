@@ -47,7 +47,7 @@ from dbscar7.dbscar7 import (
     parse_voltage_mv,
 )
 from app.main import app
-from app.core import vci_manager, DBScarVIIVCIAdapter
+from app.core.vci_manager import vci_manager, DBScarVIIVCIAdapter
 
 
 # ─── Helper: Build Valid VCI -> Host Response Frames ──────────────────────────

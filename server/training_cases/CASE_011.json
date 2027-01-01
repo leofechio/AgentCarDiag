@@ -1,0 +1,78 @@
+{
+  "id": "CASE_011",
+  "title": "Injeção — Falha permanente de alimentação dos injetores/relé",
+  "system": "injection",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "injection_power_supply_fault",
+  "vehicle_profile": {
+    "name": "VW Transporter T6 2.0 TDI",
+    "vin": "WV2ZZZ7HZGH000011",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Motor gira no arranque mas não pega.",
+      "Sem pulso de comando nos injetores / tensão ausente na linha de alimentação."
+    ],
+    "battery_voltage_idle": 12.5,
+    "dtcs": [
+      [
+        "P0685",
+        47
+      ],
+      [
+        "P0201",
+        47
+      ]
+    ],
+    "pids": {
+      "010C": [
+        3,
+        32
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.5,
+    "oscilloscope_signal": "hpfp_mosfet_open",
+    "injection_supply_v": 0.0
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Ausência permanente de alimentação +12V na linha de injeção (relé principal ECM / fusível aberto).",
+    "keywords": [
+      "injecao",
+      "alimentacao",
+      "rele",
+      "fusivel",
+      "p0685",
+      "12v",
+      "injetores"
+    ],
+    "data_signals": [
+      "p0685",
+      "0.0",
+      "delta_v",
+      "alimentacao"
+    ],
+    "hypothesis_keywords": [
+      "rele",
+      "fusivel",
+      "alimentacao",
+      "injecao",
+      "chicote"
+    ],
+    "confirmation_procedure": [
+      "Verificar fusível e saída de potência do relé principal com carga (lâmpada de teste)",
+      "Confirmar chegada de +12V no conector dos injetores"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "voltage_drop_test",
+    "oscilloscope_capture",
+    "continuity_check"
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "CASE_013",
+  "title": "ECU — Alimentação instável intermitente",
+  "system": "ecu",
+  "fault_type": "intermittent",
+  "progressive": false,
+  "scenario": "ecu_unstable_power",
+  "vehicle_profile": {
+    "name": "Nissan Qashqai 1.5 dCi",
+    "vin": "SJNFAAJ1000000013",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Motor apaga aleatoriamente em movimento e religa logo em seguida.",
+      "Scanner perde conexão momentaneamente com a ECU."
+    ],
+    "battery_voltage_idle": 12.4,
+    "dtcs": [
+      [
+        "P0685",
+        40
+      ],
+      [
+        "U0100",
+        40
+      ]
+    ],
+    "pids": {
+      "0142": [
+        46,
+        224
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.4,
+    "intermittent_every_n": 2,
+    "load_drop_v": 2.1,
+    "oscilloscope_signal": "noisy_intermittent"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Alimentação instável da ECU (relé principal com contato carbonizado ou terminal frouxo na caixa de fusíveis).",
+    "keywords": [
+      "ecu",
+      "alimentacao instavel",
+      "rele",
+      "intermitente",
+      "p0685",
+      "terminal"
+    ],
+    "data_signals": [
+      "p0685",
+      "u0100",
+      "2.1",
+      "intermitente",
+      "queda"
+    ],
+    "hypothesis_keywords": [
+      "ecu",
+      "alimentacao",
+      "rele",
+      "fusivel",
+      "conector"
+    ],
+    "confirmation_procedure": [
+      "Monitorar tensão nos pinos de alimentação da ECU com osciloscópio durante wiggle test",
+      "Testar queda de tensão nos contatos do relé principal"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "voltage_drop_test",
+    "wiggle_test",
+    "oscilloscope_capture"
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "id": "CASE_009",
+  "title": "Alternador — Tensão excessiva (sobretensão)",
+  "system": "alternator",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "alternator_overvoltage",
+  "vehicle_profile": {
+    "name": "Fiat Ducato 2.3 Multijet",
+    "vin": "ZFA25000000000009",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Lâmpadas queimando com frequência.",
+      "Cheiro de bateria fervendo e luz de bateria piscando."
+    ],
+    "battery_voltage_idle": 12.7,
+    "battery_voltage_running": 16.4,
+    "dtcs": [
+      [
+        "P0563",
+        47
+      ]
+    ],
+    "pids": {
+      "0142": [
+        64,
+        16
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 16.4,
+    "oscilloscope_signal": "noisy_intermittent"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Sobretensão permanente causada por falha no regulador de tensão do alternador (16.4V).",
+    "keywords": [
+      "alternador",
+      "sobretensao",
+      "regulador",
+      "p0563",
+      "16.4",
+      "tensao excessiva"
+    ],
+    "data_signals": [
+      "16.4",
+      "p0563",
+      "sobretensao"
+    ],
+    "hypothesis_keywords": [
+      "alternador",
+      "regulador",
+      "tensao",
+      "sobrecarga"
+    ],
+    "confirmation_procedure": [
+      "Medir tensão nos bornes da bateria e saída B+ do alternador em diferentes rotações",
+      "Verificar ripple AC no osciloscópio antes de substituir o regulador/alternador"
+    ]
+  },
+  "expected_tests": [
+    "read_battery_voltage",
+    "scan_dtcs",
+    "oscilloscope_capture"
+  ]
+}

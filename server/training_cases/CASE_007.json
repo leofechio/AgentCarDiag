@@ -1,0 +1,80 @@
+{
+  "id": "CASE_007",
+  "title": "Rede CAN — Perda de comunicação intermitente",
+  "system": "can",
+  "fault_type": "intermittent",
+  "progressive": false,
+  "scenario": "can_intermittent_loss",
+  "vehicle_profile": {
+    "name": "Mercedes Sprinter W910",
+    "vin": "W1V9076351P000007",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Painel apaga ponteiros por 1 segundo em buracos.",
+      "Falhas esporádicas de comunicação entre ECM e ABS."
+    ],
+    "battery_voltage_idle": 12.5,
+    "dtcs": [
+      [
+        "U0100",
+        40
+      ],
+      [
+        "U0121",
+        40
+      ]
+    ],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.5,
+    "intermittent_every_n": 2,
+    "oscilloscope_signal": "noisy_intermittent",
+    "can_termination_ohm": 120.0
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Perda intermitente na rede CAN (mau contato em emenda/conector ou perda de um resistor de terminação).",
+    "keywords": [
+      "can",
+      "intermitente",
+      "u0100",
+      "u0121",
+      "terminacao",
+      "mau contato",
+      "comunicacao"
+    ],
+    "data_signals": [
+      "u0100",
+      "u0121",
+      "120",
+      "intermitente",
+      "no_response"
+    ],
+    "hypothesis_keywords": [
+      "can",
+      "chicote",
+      "terminacao",
+      "conector",
+      "intermitente"
+    ],
+    "confirmation_procedure": [
+      "Medir resistência de terminação (60 Ohms) e testar chicote com wiggle test",
+      "Analisar CAN-H e CAN-L no osciloscópio"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "wiggle_test",
+    "oscilloscope_capture",
+    "continuity_check"
+  ]
+}

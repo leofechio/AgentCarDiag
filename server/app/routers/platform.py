@@ -33,8 +33,8 @@ from app.core import (
     flight_recorder,
     ai_orchestrator,
     health_monitor,
-    vci_manager,
 )
+from app.core.vci_manager import vci_manager
 
 router = APIRouter(prefix="/api/platform", tags=["Engineering Platform v2"])
 

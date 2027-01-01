@@ -152,6 +152,7 @@ function switchTab(name) {
     }
   }
   if (name === 'sys' || name === 'workshops') fetchStatus();
+  if (name === 'training' && typeof loadTrainingDashboard === 'function') loadTrainingDashboard();
   if (name === 'workshops') {
     if (typeof loadWorkshopsList === 'function') loadWorkshopsList();
     if (typeof loadWorkshopDevices === 'function') loadWorkshopDevices();

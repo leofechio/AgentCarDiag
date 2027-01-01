@@ -31,6 +31,8 @@ from app.routers.xpro_diag import router as xpro_diag_router
 from app.routers.auth import router as auth_router
 from app.routers.platform import router as platform_router
 from app.routers.vlinker_bridge import router as vlinker_bridge_router
+from app.routers.training import router as training_router
+from app.routers.teltonika import router as teltonika_router
 from app.core.evidence_engine import evidence_engine
 from app.core.flight_recorder import flight_recorder
 
@@ -135,6 +137,12 @@ app.include_router(platform_router)
 
 # 16. Ponte WebSocket Remota para vLinker MC+ (Etapa 1 Mobile Bridge)
 app.include_router(vlinker_bridge_router)
+
+# 17. Laboratório de Treinamento Diagnóstico (Diagnostic Training Mode v1)
+app.include_router(training_router)
+
+# 18. Teltonika FMC650 — Monitoramento Preventivo de Caminhões Europeus (J1939 DM1/DM2 + FMS Telltales)
+app.include_router(teltonika_router)
 
 # ─── Arquivos Estáticos ───────────────────────────────────────────────────────
 
