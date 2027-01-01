@@ -152,3 +152,50 @@ def test_fastapi_teltonika_fmc650_endpoints_e2e():
     assert r_c8e.status_code == 200
     assert r_c8e.json()["packet"]["codec_id"] == "0x8E"
     assert r_c8e.json()["diagnosis"]["severity"] == "PREVENTIVA"
+
+
+def test_operational_tags_red_orange_yellow_green_matrix():
+    # 🔴 VERMELHA: Pressão de óleo crítica ou freio pneumático -> PARAR IMEDIATAMENTE
+    r_red = evaluate_truck_telemetry({10494: "100:1:1", 115: 108})
+    assert r_red["operational_tag"] == "VERMELHA"
+    assert r_red["must_stop_immediately"] is True
+    assert r_red["can_finish_shift"] is False
+
+    r_brake = evaluate_truck_telemetry({10494: "117:1:1"})
+    assert r_brake["operational_tag"] == "VERMELHA"
+    assert r_brake["must_stop_immediately"] is True
+
+    # 🟠 LARANJA: Ir DIRETO ao taller autorizado (injetor SPN 651, temp 101°C, AdBlue 4%, tensão 23.8V)
+    r_inj = evaluate_truck_telemetry({10494: "651:5:1"})
+    assert r_inj["operational_tag"] == "LARANJA"
+    assert r_inj["must_stop_immediately"] is False
+    assert r_inj["authorized_workshop_required"] is True
+    assert r_inj["can_finish_shift"] is False
+
+    r_hot = evaluate_truck_telemetry({115: 101.0})
+    assert r_hot["operational_tag"] == "LARANJA"
+
+    r_adblue_crit = evaluate_truck_telemetry({10455: 4.0})
+    assert r_adblue_crit["operational_tag"] == "LARANJA"
+
+    r_volt = evaluate_truck_telemetry({66: 23800})  # 23.8V em sistema 24V
+    assert r_volt["operational_tag"] == "LARANJA"
+
+    # 🟡 AMARELA: Pode terminar o turno e levar ao taller (AdBlue 12%, EGR SPN 27, temp 96°C, pastilha YELLOW)
+    r_yel_adb = evaluate_truck_telemetry({10455: 12.0})
+    assert r_yel_adb["operational_tag"] == "AMARELA"
+    assert r_yel_adb["can_finish_shift"] is True
+    assert r_yel_adb["authorized_workshop_required"] is False
+
+    r_yel_egr = evaluate_truck_telemetry({10494: "27:7:1"})
+    assert r_yel_egr["operational_tag"] == "AMARELA"
+    assert r_yel_egr["can_finish_shift"] is True
+
+    r_yel_pad = evaluate_truck_telemetry({10430: 2 << (2 * 3)})  # brake_pad_wear YELLOW
+    assert r_yel_pad["operational_tag"] == "AMARELA"
+    assert r_yel_pad["can_finish_shift"] is True
+
+    # 🟢 VERDE: Operação normal
+    r_ok = evaluate_truck_telemetry({115: 87.0, 10455: 75.0, 66: 27800})
+    assert r_ok["operational_tag"] == "VERDE"
+    assert r_ok["can_finish_shift"] is True

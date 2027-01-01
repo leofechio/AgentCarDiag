@@ -78,11 +78,65 @@ FMS_BLOCK3_LAMPS = {
     2: "trailer_abs_warning",
     3: "lane_departure_adas",
 }
+OPERATIONAL_TAGS: Dict[str, Dict[str, Any]] = {
+    "VERMELHA": {
+        "code": "VERMELHA",
+        "emoji": "🔴",
+        "color_hex": "#ef4444",
+        "label": "ETIQUETA VERMELHA — PARAR IMEDIATAMENTE",
+        "decision": "PARAR O VEÍCULO IMEDIATAMENTE em local seguro e desligar o motor por risco de romper o motor ou falha grave de segurança.",
+        "must_stop_immediately": True,
+        "authorized_workshop_required": True,
+        "can_finish_shift": False,
+    },
+    "LARANJA": {
+        "code": "LARANJA",
+        "emoji": "🟠",
+        "color_hex": "#f97316",
+        "label": "ETIQUETA LARANJA — IR DIRETO AO TALLER AUTORIZADO",
+        "decision": "CONTINUAR COM PRECAUÇÃO DIRETO PARA UM TALLER AUTORIZADO pela empresa cliente (não iniciar nova entrega nem forçar o motor).",
+        "must_stop_immediately": False,
+        "authorized_workshop_required": True,
+        "can_finish_shift": False,
+    },
+    "AMARELA": {
+        "code": "AMARELA",
+        "emoji": "🟡",
+        "color_hex": "#eab308",
+        "label": "ETIQUETA AMARELA — TERMINAR TURNO E LEVAR AO TALLER",
+        "decision": "PODE TERMINAR O TURNO com o caminhão normalmente e levar ao taller ao concluir a rota.",
+        "must_stop_immediately": False,
+        "authorized_workshop_required": False,
+        "can_finish_shift": True,
+    },
+    "VERDE": {
+        "code": "VERDE",
+        "emoji": "🟢",
+        "color_hex": "#10b981",
+        "label": "ETIQUETA VERDE — OPERAÇÃO NORMAL",
+        "decision": "Operação normal — nenhuma intervenção necessária.",
+        "must_stop_immediately": False,
+        "authorized_workshop_required": False,
+        "can_finish_shift": True,
+    },
+}
+
+_ORANGE_YELLOW_LAMPS = {
+    "brake_failure_ebs",
+    "transmission_fault",
+    "abs_warning",
+    "battery_alternator",
+    "engine_coolant_temperature",
+    "engine_oil_pressure",
+    "engine_coolant_level",
+}
+
 J1939_SPN_CATALOG: Dict[int, Dict[str, Any]] = {
     100: {
         "name": "Pressão de Óleo do Motor (Engine Oil Pressure)",
         "critical_fmis": {1, 18, 4},
         "severity": "CRITICO_PARADA",
+        "tag": "VERMELHA",
         "damage_prevented_eur": "15.000 € – 35.000 € (motor fundido / bronzinas / virabrequim)",
         "driver_action": "PARADA IMEDIATA em local seguro e desligar o motor! Não continuar rodando.",
         "workshop_action": "Verificar nível/bomba de óleo, válvula de alívio, filtro e sensor de pressão com manômetro mecânico.",
@@ -91,6 +145,7 @@ J1939_SPN_CATALOG: Dict[int, Dict[str, Any]] = {
         "name": "Temperatura do Líquido de Arrefecimento (Engine Coolant Temp)",
         "critical_fmis": {0, 16},
         "severity": "CRITICO_PARADA",
+        "tag": "VERMELHA",
         "damage_prevented_eur": "8.000 € – 22.000 € (junta queimada / cabeçote empenado)",
         "driver_action": "PARAR imediatamente, aguardar resfriamento sem abrir o reservatório e acionar assistência.",
         "workshop_action": "Inspecionar vazamento, válvula termostática, bomba d'água, visco-embreagem/ventoinha e radiador.",
@@ -99,57 +154,163 @@ J1939_SPN_CATALOG: Dict[int, Dict[str, Any]] = {
         "name": "Nível do Líquido de Arrefecimento (Engine Coolant Level)",
         "critical_fmis": {1, 18},
         "severity": "CRITICO_PARADA",
+        "tag": "VERMELHA",
         "damage_prevented_eur": "8.000 € – 20.000 € (superaquecimento por falta de líquido)",
-        "driver_action": "PARAR o caminhão o quanto antes e verificar vazamento visível no sistema de arrefecimento.",
+        "driver_action": "PARAR o caminhão imediatamente e verificar vazamento visível no sistema de arrefecimento.",
         "workshop_action": "Teste de estanqueidade sob pressão, mangueiras, vaso de expansão e trocador EGR.",
+    },
+    117: {
+        "name": "Pressão de Ar do Freio Primário (Brake Primary Air Pressure)",
+        "critical_fmis": {1, 18},
+        "severity": "CRITICO_PARADA",
+        "tag": "VERMELHA",
+        "damage_prevented_eur": "Acidente grave / perda total de frenagem",
+        "driver_action": "PARADA IMEDIATA em área segura! Risco crítico de perda de freios.",
+        "workshop_action": "Inspecionar compressor de ar, válvula secadora APU, reservatórios e vazamento de linhas pneumáticas.",
+    },
+    118: {
+        "name": "Pressão de Ar do Freio Secundário (Brake Secondary Air Pressure)",
+        "critical_fmis": {1, 18},
+        "severity": "CRITICO_PARADA",
+        "tag": "VERMELHA",
+        "damage_prevented_eur": "Acidente grave / perda de frenagem",
+        "driver_action": "PARADA IMEDIATA em área segura! Pressão pneumática crítica.",
+        "workshop_action": "Verificar circuito pneumático secundário, válvulas de proteção e vazamentos.",
     },
     157: {
         "name": "Pressão da Linha Common Rail (Injector Metering Rail 1)",
         "critical_fmis": {0, 1, 16, 18},
         "severity": "CRITICO_PARADA",
+        "tag": "VERMELHA",
         "damage_prevented_eur": "4.000 € – 12.000 € (bomba de alta pressão / bicos injetores)",
-        "driver_action": "Reduzir carga e encostar em área segura se houver perda de potência ou ruído metálico.",
+        "driver_action": "PARAR em área segura imediatamente se houver perda de potência ou ruído metálico.",
         "workshop_action": "Verificar filtro de diesel, limalha na bomba de alta, válvula IMV/DRV e retorno dos injetores.",
     },
     102: {
         "name": "Pressão do Coletor de Admissão / Turbo (Boost Pressure)",
         "critical_fmis": {0, 1, 16, 18},
         "severity": "PREVENTIVA",
+        "tag": "LARANJA",
         "damage_prevented_eur": "2.500 € – 6.000 € (turbocompressor / intercooler)",
-        "driver_action": "Seguir com cautela evitando carga máxima até a base/oficina mais próxima.",
+        "driver_action": "Seguir com precaução DIRETO ao taller autorizado evitando carga máxima e subidas fortes.",
         "workshop_action": "Testar vazamento no intercooler/mangueiras, atuador VGT e sensor MAP.",
     },
-    1761: {
-        "name": "Nível / Qualidade de AdBlue (SCR DEF Tank)",
-        "critical_fmis": {1, 18, 17},
+    168: {
+        "name": "Tensão de Bateria / Alternador (Battery Potential)",
+        "critical_fmis": {0, 1, 3, 4},
         "severity": "PREVENTIVA",
-        "damage_prevented_eur": "1.200 € – 3.500 € (guincho por bloqueio de velocidade 20 km/h em rota)",
-        "driver_action": "Abastecer AdBlue certificado na próxima parada antes da limitação de torque/velocidade.",
-        "workshop_action": "Verificar sensor de nível/qualidade SCR, injetor de ureia e cristalização.",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "800 € – 3.000 € (pane elétrica em rota / danos a ECUs por sobretensão)",
+        "driver_action": "Seguir DIRETO ao taller autorizado; se tensão > 29.5V ou < 22V (24V), parar com segurança.",
+        "workshop_action": "Testar alternador 24V, regulador, baterias e pontos de aterramento do chassi.",
+    },
+    651: {
+        "name": "Injetor Diesel Cilindro 1 (Injector Cylinder 1)",
+        "critical_fmis": {3, 4, 5, 7},
+        "severity": "PREVENTIVA",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "4.500 € – 12.000 € (pistão furado / cilindro lavado / DPF derretido)",
+        "driver_action": "Evitar alta carga e seguir DIRETO ao taller autorizado para não danificar pistão/DPF.",
+        "workshop_action": "Teste de balanço/retorno de injetores e chicote elétrico do cilindro 1.",
+    },
+    652: {
+        "name": "Injetor Diesel Cilindro 2 (Injector Cylinder 2)",
+        "critical_fmis": {3, 4, 5, 7},
+        "severity": "PREVENTIVA",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "4.500 € – 12.000 € (pistão furado / cilindro lavado / DPF derretido)",
+        "driver_action": "Evitar alta carga e seguir DIRETO ao taller autorizado.",
+        "workshop_action": "Teste de balanço/retorno de injetores e chicote elétrico do cilindro 2.",
+    },
+    653: {
+        "name": "Injetor Diesel Cilindro 3 (Injector Cylinder 3)",
+        "critical_fmis": {3, 4, 5, 7},
+        "severity": "PREVENTIVA",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "4.500 € – 12.000 € (pistão furado / cilindro lavado / DPF derretido)",
+        "driver_action": "Evitar alta carga e seguir DIRETO ao taller autorizado.",
+        "workshop_action": "Teste de balanço/retorno de injetores e chicote elétrico do cilindro 3.",
+    },
+    654: {
+        "name": "Injetor Diesel Cilindro 4 (Injector Cylinder 4)",
+        "critical_fmis": {3, 4, 5, 7},
+        "severity": "PREVENTIVA",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "4.500 € – 12.000 € (pistão furado / cilindro lavado / DPF derretido)",
+        "driver_action": "Evitar alta carga e seguir DIRETO ao taller autorizado.",
+        "workshop_action": "Teste de balanço/retorno de injetores e chicote elétrico do cilindro 4.",
+    },
+    655: {
+        "name": "Injetor Diesel Cilindro 5 (Injector Cylinder 5)",
+        "critical_fmis": {3, 4, 5, 7},
+        "severity": "PREVENTIVA",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "4.500 € – 12.000 € (pistão furado / cilindro lavado / DPF derretido)",
+        "driver_action": "Evitar alta carga e seguir DIRETO ao taller autorizado.",
+        "workshop_action": "Teste de balanço/retorno de injetores e chicote elétrico do cilindro 5.",
+    },
+    656: {
+        "name": "Injetor Diesel Cilindro 6 (Injector Cylinder 6)",
+        "critical_fmis": {3, 4, 5, 7},
+        "severity": "PREVENTIVA",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "4.500 € – 12.000 € (pistão furado / cilindro lavado / DPF derretido)",
+        "driver_action": "Evitar alta carga e seguir DIRETO ao taller autorizado.",
+        "workshop_action": "Teste de balanço/retorno de injetores e chicote elétrico do cilindro 6.",
     },
     3251: {
         "name": "Pressão Diferencial do DPF (Aftertreatment DPF Diff Pressure)",
         "critical_fmis": {0, 16, 15},
         "severity": "PREVENTIVA",
+        "tag": "LARANJA",
         "damage_prevented_eur": "3.000 € – 7.500 € (filtro DPF saturado / contrapressão no turbo)",
-        "driver_action": "Permitir regeneração em estrada; se luz ficar vermelha, encostar e avisar a logística.",
+        "driver_action": "Seguir DIRETO ao taller autorizado antes do bloqueio de velocidade (limp-mode).",
         "workshop_action": "Checar saturação de fuligem, regeneração forçada, sensor diferencial e tubulações.",
     },
     3719: {
         "name": "Carga de Fuligem no DPF (DPF Soot Load)",
         "critical_fmis": {0, 15, 16},
         "severity": "PREVENTIVA",
+        "tag": "LARANJA",
         "damage_prevented_eur": "3.000 € – 7.500 € (entupimento irreversível do DPF)",
-        "driver_action": "Agendar regeneração/oficina antes de entrar em modo de emergência severo.",
+        "driver_action": "Seguir DIRETO ao taller autorizado antes de entrar em modo de emergência severo.",
         "workshop_action": "Executar regeneração assistida ou limpeza térmica do DPF e checar injetor dosador.",
     },
-    168: {
-        "name": "Tensão de Bateria / Alternador (Battery Potential)",
-        "critical_fmis": {0, 1, 3, 4},
+    4364: {
+        "name": "Eficiência do Catalisador SCR / AdBlue (SCR Conversion Efficiency)",
+        "critical_fmis": {1, 18},
         "severity": "PREVENTIVA",
-        "damage_prevented_eur": "800 € – 3.000 € (pane elétrica em rota / danos a ECUs por sobretensão)",
-        "driver_action": "Monitorar painel; se tensão passar de 29.5V (sistema 24V) ou cair abaixo de 22V, parar com segurança.",
-        "workshop_action": "Testar alternador 24V, regulador, baterias e pontos de aterramento do chassi.",
+        "tag": "LARANJA",
+        "damage_prevented_eur": "2.000 € – 5.000 € (guincho por limitação de 20 km/h em rota)",
+        "driver_action": "Seguir DIRETO ao taller autorizado antes da limitação severa de velocidade.",
+        "workshop_action": "Testar injetor de ureia, bomba AdBlue, sensores NOx e qualidade do reagente.",
+    },
+    1761: {
+        "name": "Nível / Qualidade de AdBlue (SCR DEF Tank)",
+        "critical_fmis": {1, 18, 17},
+        "severity": "PREVENTIVA",
+        "tag": "AMARELA",
+        "damage_prevented_eur": "1.200 € – 3.500 € (guincho por bloqueio de velocidade 20 km/h em rota)",
+        "driver_action": "Pode terminar o turno; reabastecer AdBlue certificado e revisar no taller ao finalizar.",
+        "workshop_action": "Verificar sensor de nível/qualidade SCR, injetor de ureia e cristalização.",
+    },
+    27: {
+        "name": "Válvula EGR — Posição (EGR Valve Position)",
+        "critical_fmis": {2, 7, 16},
+        "severity": "PREVENTIVA",
+        "tag": "AMARELA",
+        "damage_prevented_eur": "900 € – 2.200 € (carbonização / perda de rendimento)",
+        "driver_action": "Pode terminar o turno e levar ao taller ao finalizar a rota.",
+        "workshop_action": "Limpar/testar válvula EGR e atuador.",
+    },
+    3226: {
+        "name": "Sensor NOx Saída (Aftertreatment Outlet NOx)",
+        "critical_fmis": {2, 4, 16},
+        "severity": "PREVENTIVA",
+        "tag": "AMARELA",
+        "damage_prevented_eur": "800 € – 1.800 € (consumo excessivo de AdBlue / derate futuro)",
+        "driver_action": "Pode terminar o turno e agendar revisão no taller ao concluir a rota.",
+        "workshop_action": "Verificar leitura em tempo real do sensor NOx e chicote.",
     },
 }
 
@@ -344,6 +505,10 @@ def evaluate_truck_telemetry(
 
     adblue_pct = float(io[10455]) if 10455 in io else None
     coolant_c = float(io[115]) if 115 in io else None
+    ext_v: Optional[float] = None
+    if 66 in io:
+        v_raw = float(io[66])
+        ext_v = round(v_raw / 1000.0, 2) if v_raw > 100 else v_raw
 
     severity = "SAUDAVEL"
     alerts: List[Dict[str, Any]] = []
@@ -361,11 +526,13 @@ def evaluate_truck_telemetry(
                 fault["fmi"] in meta["critical_fmis"] or not meta["critical_fmis"]
             )
             lvl = "CRITICO_PARADA" if is_crit else "PREVENTIVA"
-            risk_score += 55 if is_crit else 25
+            tag = "VERMELHA" if is_crit else meta.get("tag", "AMARELA")
+            risk_score += 55 if tag == "VERMELHA" else (35 if tag == "LARANJA" else 20)
             alerts.append({
                 "source": "J1939_DM1",
                 "code": fault["code"],
                 "severity": lvl,
+                "tag": tag,
                 "title": meta["name"],
                 "detail": fault["fmi_description"],
             })
@@ -373,15 +540,16 @@ def evaluate_truck_telemetry(
             workshop_actions.append(meta["workshop_action"])
             damage_prevented.append(meta["damage_prevented_eur"])
         else:
-            risk_score += 20
+            risk_score += 18
             alerts.append({
                 "source": "J1939_DM1",
                 "code": fault["code"],
                 "severity": "PREVENTIVA",
+                "tag": "AMARELA",
                 "title": fault["spn_name"],
                 "detail": fault["fmi_description"],
             })
-            workshop_actions.append(f"Diagnosticar código ativo {fault['code']} na próxima parada da frota.")
+            workshop_actions.append(f"Diagnosticar código ativo {fault['code']} ao finalizar o turno no taller.")
 
     # 2. Avaliação das luzes do painel (FMS Telltales)
     for lamp in active_lamps:
@@ -391,58 +559,133 @@ def evaluate_truck_telemetry(
                 "source": "FMS_TELLTALE",
                 "code": f"LAMP_{lamp['lamp'].upper()}_RED",
                 "severity": "CRITICO_PARADA",
+                "tag": "VERMELHA",
                 "title": f"Luz VERMELHA acesa no painel: {lamp['lamp']}",
-                "detail": "Alerta crítico imediato no painel do caminhão.",
+                "detail": "Alerta crítico imediato no painel do caminhão — parar imediatamente.",
             })
-            driver_actions.append(f"Luz vermelha ativa ({lamp['lamp']}): encostar em local seguro e acionar central da frota.")
+            driver_actions.append(f"Luz vermelha ativa ({lamp['lamp']}): PARAR imediatamente em local seguro e acionar central da frota.")
         elif lamp["state"] == "YELLOW":
-            risk_score += 15
+            is_orange_lamp = lamp["lamp"] in _ORANGE_YELLOW_LAMPS
+            lamp_tag = "LARANJA" if is_orange_lamp else "AMARELA"
+            risk_score += 25 if is_orange_lamp else 15
             alerts.append({
                 "source": "FMS_TELLTALE",
                 "code": f"LAMP_{lamp['lamp'].upper()}_YELLOW",
                 "severity": "PREVENTIVA",
+                "tag": lamp_tag,
                 "title": f"Luz AMARELA acesa no painel: {lamp['lamp']}",
-                "detail": "Manutenção preventiva recomendada.",
+                "detail": "Seguir direto ao taller autorizado." if is_orange_lamp else "Pode terminar o turno e levar ao taller.",
             })
 
-    # 3. Limiares físicos diretos (Temperatura de arrefecimento & AdBlue)
-    if coolant_c is not None and coolant_c >= 105.0:
-        risk_score += 50
-        alerts.append({
-            "source": "FMS_TELEMETRY",
-            "code": "COOLANT_OVERHEAT",
-            "severity": "CRITICO_PARADA",
-            "title": f"Superaquecimento detectado ({coolant_c}°C)",
-            "detail": "Temperatura do líquido de arrefecimento acima do limite seguro de motor pesado.",
-        })
-        driver_actions.append("PARADA IMEDIATA: temperatura do motor crítica (>= 105°C).")
-        damage_prevented.append("8.000 € – 22.000 € (junta/cabeçote)")
+    # 3. Limiares físicos diretos (Temperatura de arrefecimento, AdBlue e Tensão 24V/12V)
+    if coolant_c is not None:
+        if coolant_c >= 105.0:
+            risk_score += 50
+            alerts.append({
+                "source": "FMS_TELEMETRY",
+                "code": "COOLANT_OVERHEAT",
+                "severity": "CRITICO_PARADA",
+                "tag": "VERMELHA",
+                "title": f"Superaquecimento crítico ({coolant_c}°C)",
+                "detail": "Temperatura do líquido de arrefecimento acima do limite seguro (>= 105°C).",
+            })
+            driver_actions.append("PARADA IMEDIATA: temperatura do motor crítica (>= 105°C).")
+            damage_prevented.append("8.000 € – 22.000 € (junta/cabeçote)")
+        elif coolant_c >= 99.0:
+            risk_score += 35
+            alerts.append({
+                "source": "FMS_TELEMETRY",
+                "code": "COOLANT_HIGH_WARNING",
+                "severity": "PREVENTIVA",
+                "tag": "LARANJA",
+                "title": f"Temperatura de motor elevada ({coolant_c}°C)",
+                "detail": "Zona de risco (99–104°C) — seguir com baixa carga DIRETO ao taller autorizado.",
+            })
+            driver_actions.append(f"Temperatura elevada ({coolant_c}°C): reduzir carga e ir DIRETO ao taller autorizado.")
+            damage_prevented.append("8.000 € – 22.000 € (prevenção de superaquecimento)")
+        elif coolant_c >= 95.0:
+            risk_score += 18
+            alerts.append({
+                "source": "FMS_TELEMETRY",
+                "code": "COOLANT_ELEVATED",
+                "severity": "PREVENTIVA",
+                "tag": "AMARELA",
+                "title": f"Temperatura acima da faixa ideal ({coolant_c}°C)",
+                "detail": "Pode terminar o turno monitorando o painel e levar ao taller ao finalizar.",
+            })
+            driver_actions.append(f"Temperatura em atenção ({coolant_c}°C): pode terminar o turno e levar ao taller.")
 
-    if adblue_pct is not None and adblue_pct <= 12.0:
-        risk_score += 20
-        alerts.append({
-            "source": "FMS_TELEMETRY",
-            "code": "ADBLUE_LOW",
-            "severity": "PREVENTIVA",
-            "title": f"Nível baixo de AdBlue ({adblue_pct}%)",
-            "detail": "Risco de limitação de velocidade (20 km/h) se zerar em rota.",
-        })
-        driver_actions.append(f"Reabastecer AdBlue ({adblue_pct}%) na próxima parada.")
+    if adblue_pct is not None:
+        if adblue_pct <= 5.0:
+            risk_score += 32
+            alerts.append({
+                "source": "FMS_TELEMETRY",
+                "code": "ADBLUE_CRITICAL_LOW",
+                "severity": "PREVENTIVA",
+                "tag": "LARANJA",
+                "title": f"Nível crítico de AdBlue ({adblue_pct}%)",
+                "detail": "Risco iminente de bloqueio a 20 km/h — ir DIRETO abastecer/taller autorizado.",
+            })
+            driver_actions.append(f"AdBlue crítico ({adblue_pct}%): ir DIRETO abastecer ou ao taller autorizado.")
+        elif adblue_pct <= 15.0:
+            risk_score += 18
+            alerts.append({
+                "source": "FMS_TELEMETRY",
+                "code": "ADBLUE_LOW",
+                "severity": "PREVENTIVA",
+                "tag": "AMARELA",
+                "title": f"Nível baixo de AdBlue ({adblue_pct}%)",
+                "detail": "Pode terminar o turno e reabastecer/revisar antes do próximo serviço.",
+            })
+            driver_actions.append(f"Reabastecer AdBlue ({adblue_pct}%) ao terminar o turno.")
+
+    if ext_v is not None:
+        is_24v = ext_v >= 18.0
+        bad_v = (ext_v < 24.5 or ext_v > 29.5) if is_24v else (ext_v < 12.2 or ext_v > 15.2)
+        if bad_v:
+            risk_score += 32
+            alerts.append({
+                "source": "FMS_TELEMETRY",
+                "code": "BATTERY_ALTERNATOR_OUT_OF_RANGE",
+                "severity": "PREVENTIVA",
+                "tag": "LARANJA",
+                "title": f"Tensão elétrica fora de faixa ({ext_v}V)",
+                "detail": "Alternador/bateria fora do normal — seguir DIRETO ao taller autorizado antes de pane elétrica.",
+            })
+            driver_actions.append(f"Tensão anormal ({ext_v}V): ir DIRETO ao taller autorizado.")
+            damage_prevented.append("1.200 € – 3.000 € (pane elétrica/guincho pesado)")
 
     risk_score = min(100, risk_score)
-    if any(a["severity"] == "CRITICO_PARADA" for a in alerts):
+    alert_tags = {a.get("tag", "AMARELA") for a in alerts}
+    if "VERMELHA" in alert_tags or any(a["severity"] == "CRITICO_PARADA" for a in alerts):
         severity = "CRITICO_PARADA"
+        op_tag_code = "VERMELHA"
+    elif "LARANJA" in alert_tags or len(alerts) >= 3:
+        severity = "PREVENTIVA"
+        op_tag_code = "LARANJA"
+        risk_score = min(max(risk_score, 40), 75)
     elif alerts:
         severity = "PREVENTIVA"
-        # Mantém score preventivo limitado a 59 para não confundir com parada de emergência
-        risk_score = min(risk_score, 59)
+        op_tag_code = "AMARELA"
+        risk_score = min(risk_score, 39)
     else:
         severity = "SAUDAVEL"
+        op_tag_code = "VERDE"
+
+    tag_meta = OPERATIONAL_TAGS[op_tag_code]
 
     return {
         "tracker": "Teltonika FMC650",
         "truck": truck_info or {},
         "severity": severity,
+        "operational_tag": op_tag_code,
+        "operational_tag_emoji": tag_meta["emoji"],
+        "operational_tag_color": tag_meta["color_hex"],
+        "operational_tag_label": tag_meta["label"],
+        "operational_decision": tag_meta["decision"],
+        "must_stop_immediately": tag_meta["must_stop_immediately"],
+        "authorized_workshop_required": tag_meta["authorized_workshop_required"],
+        "can_finish_shift": tag_meta["can_finish_shift"],
         "engine_risk_score": risk_score,
         "health_score": max(0, 100 - risk_score),
         "active_dm1": active_dm1,
@@ -451,9 +694,10 @@ def evaluate_truck_telemetry(
         "mil_state": mil_state,
         "adblue_level_pct": adblue_pct,
         "coolant_temp_c": coolant_c,
+        "external_voltage_v": ext_v,
         "alerts": alerts,
         "estimated_damage_prevented": list(dict.fromkeys(damage_prevented)),
-        "driver_actions": list(dict.fromkeys(driver_actions)) or ["Operação normal — nenhuma ação necessária."],
+        "driver_actions": list(dict.fromkeys(driver_actions)) or [tag_meta["decision"]],
         "workshop_actions": list(dict.fromkeys(workshop_actions)) or ["Manter plano regular de manutenção."],
     }
 
@@ -465,6 +709,7 @@ def get_fmc650_reference() -> Dict[str, Any]:
         "supported_brands_europe": ["Volvo", "Scania", "Mercedes-Benz Actros/Arocs", "MAN", "DAF", "Iveco", "Renault Trucks"],
         "verification_command_sms_gprs": "scanfms",
         "capture_rule": "Ignição ligada >= 14s com CAN1/CAN2 habilitados na aba DM1/DM2 do Teltonika Configurator.",
+        "operational_tags": OPERATIONAL_TAGS,
         "key_avl_ids": AVL_IDS,
-        "monitored_critical_spns": {str(k): v["name"] for k, v in J1939_SPN_CATALOG.items()},
+        "monitored_critical_spns": {str(k): f"[{v.get('tag', 'AMARELA')}] {v['name']}" for k, v in J1939_SPN_CATALOG.items()},
     }

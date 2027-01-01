@@ -38,17 +38,20 @@ def format_instant_alert(
     report_url: Optional[str] = None,
     public_base_url: Optional[str] = None,
 ) -> str:
-    """Formata alerta operacional claro (PT/ES) para gestor de frota e motorista."""
+    """Formata alerta operacional claro (PT/ES) com Etiqueta Vermelha, Laranja ou Amarela."""
+    tag = diagnosis.get("operational_tag")
     sev = diagnosis.get("severity", "SAUDAVEL")
     truck = diagnosis.get("truck") or {}
     label = truck.get("plate") or truck.get("model") or f"IMEI {imei}"
 
-    if sev == "CRITICO_PARADA":
-        header = f"🔴 PARAR EM SEGURANÇA AGORA — {label}"
-    elif sev == "PREVENTIVA":
-        header = f"🟡 MANUTENÇÃO PREVENTIVA — {label}"
+    if tag == "VERMELHA" or sev == "CRITICO_PARADA":
+        header = f"🔴 ETIQUETA VERMELHA (PARAR EM SEGURANÇA AGORA) — {label}"
+    elif tag == "LARANJA":
+        header = f"🟠 ETIQUETA LARANJA (IR DIRETO AO TALLER AUTORIZADO) — {label}"
+    elif tag == "AMARELA" or sev == "PREVENTIVA":
+        header = f"🟡 ETIQUETA AMARELA (TERMINAR TURNO E LEVAR AO TALLER) — {label}"
     else:
-        header = f"🟢 OPERAÇÃO NORMAL — {label}"
+        header = f"🟢 ETIQUETA VERDE (OPERAÇÃO NORMAL) — {label}"
 
     alerts = diagnosis.get("alerts") or []
     alert_lines = [f"• [{a.get('code')}] {a.get('title')}" for a in alerts[:5]]
@@ -90,7 +93,8 @@ async def generate_pre_workshop_report(
         for a in (diagnosis.get("alerts") or [])
     ]
     live_data: Dict[str, Any] = {
-        "Severidade Frota": diagnosis.get("severity", "SAUDAVEL"),
+        "Etiqueta Operacional": diagnosis.get("operational_tag_label") or diagnosis.get("severity", "SAUDAVEL"),
+        "Decisão Operacional": diagnosis.get("operational_decision", ""),
         "Risco de Motor": f"{diagnosis.get('engine_risk_score', 0)}/100",
         "Luz MIL": diagnosis.get("mil_state", "OFF"),
         "Tracker IMEI": imei,
