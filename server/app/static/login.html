@@ -149,6 +149,10 @@
 
     <button type="button" id="btn-submit" class="stealth-btn">ENTER</button>
 
+    <button type="button" id="btn-google" class="stealth-btn" style="display:none; margin-top:2px; background:#0f172a; border-color:#334155; color:#e2e8f0; letter-spacing:0.5px; font-weight:600;">
+      Entrar com Google
+    </button>
+
     <div id="status-display" class="status-msg"></div>
   </form>
 
@@ -163,7 +167,21 @@
       ];
       const form = document.getElementById('auth-form');
       const submitBtn = document.getElementById('btn-submit');
+      const googleBtn = document.getElementById('btn-google');
       const statusDisplay = document.getElementById('status-display');
+
+      // Habilita botão Google automaticamente quando OAuth está configurado no servidor
+      fetch('/api/auth/google/config')
+        .then(r => r.json())
+        .then(cfg => {
+          if (cfg && cfg.enabled && googleBtn) {
+            googleBtn.style.display = 'block';
+            googleBtn.addEventListener('click', () => {
+              window.location.href = cfg.login_url || '/api/auth/google/login';
+            });
+          }
+        })
+        .catch(() => {});
 
       // Navegação rápida via teclado (Enter avança ou submete)
       inputs.forEach((input, index) => {

@@ -78,10 +78,22 @@ if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY deve ser definido via variável de ambiente ou server/.env")
 
 # Only accept client-IP forwarding headers from explicitly trusted reverse proxies.
-# Loopback is included for local reverse proxies; add Docker/tunnel proxy CIDRs in .env.
+# Loopback + Docker bridge (172.16.0.0/12) are included so Cloudflare Tunnel forwards real client IPs.
 TRUSTED_PROXY_CIDRS = tuple(
     network
-    for value in os.getenv("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,::1/128").split(",")
+    for value in os.getenv("TRUSTED_PROXY_CIDRS", "127.0.0.0/8,::1/128,172.16.0.0/12").split(",")
     if value.strip()
     for network in (ipaddress.ip_network(value.strip(), strict=False),)
+)
+
+# ─── Google OAuth 2.0 (Login com Conta Google + Allowlist de E-mail) ──────────
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+GOOGLE_OAUTH_REDIRECT_URI = os.getenv(
+    "GOOGLE_OAUTH_REDIRECT_URI", "https://diag.anality.me/api/auth/google/callback"
+).strip()
+GOOGLE_OAUTH_ALLOWED_EMAILS = tuple(
+    e.strip().lower()
+    for e in os.getenv("GOOGLE_OAUTH_ALLOWED_EMAILS", "").split(",")
+    if e.strip()
 )
