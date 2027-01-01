@@ -1,0 +1,80 @@
+{
+  "id": "CASE_022",
+  "title": "Válvula EGR Travada Aberta — Fluxo excessivo em marcha lenta",
+  "system": "egr_system",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "egr_stuck_open",
+  "vehicle_profile": {
+    "name": "Peugeot Boxer 2.2 BlueHDi",
+    "vin": "VF3YB000000000022",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Marcha lenta muito irregular e motor apaga ao arrancar.",
+      "Fumaça preta em baixas rotações e falta de torque inicial."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P0401",
+        47
+      ],
+      [
+        "P0404",
+        47
+      ]
+    ],
+    "pids": {
+      "010C": [
+        11,
+        184
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "air_aftertreatment": {
+      "maf_expected_mg_str": 460,
+      "maf_actual_mg_str": 190,
+      "egr_command_pct": 0,
+      "boost_target_bar": 1.05,
+      "boost_actual_bar": 1.02
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Válvula EGR travada mecanicamente aberta por carbonização (comando 0%, mas MAF despencou para 190 mg/str vs 460 esperado, P0401/P0404).",
+    "keywords": [
+      "egr",
+      "travada aberta",
+      "carbonizacao",
+      "maf",
+      "p0401",
+      "p0404"
+    ],
+    "data_signals": [
+      "p0401",
+      "p0404",
+      "190",
+      "460",
+      "0"
+    ],
+    "hypothesis_keywords": [
+      "egr",
+      "travada",
+      "carbonizacao",
+      "maf"
+    ],
+    "confirmation_procedure": [
+      "Executar teste de atuação da EGR monitorando resposta imediata do MAF",
+      "Inspecionar carbonização e travamento mecânico da válvula antes de substituir"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "aftertreatment_and_air_test"
+  ]
+}

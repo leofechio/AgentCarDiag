@@ -26,12 +26,12 @@ def _make_manager(tmp_path: Path) -> DiagnosticTrainingManager:
 def test_15_cases_loaded_and_categories_present(tmp_path: Path):
     mgr = _make_manager(tmp_path)
     cases = mgr.list_cases()
-    assert len(cases) == 20
+    assert len(cases) == 25
 
     fault_types = {c["fault_type"] for c in mgr._cases.values()}
     assert fault_types == {"normal", "permanent", "intermittent"}
     assert any(c.get("progressive") for c in mgr._cases.values())
-    assert "CASE_018" in mgr._cases and "CASE_019" in mgr._cases and "CASE_020" in mgr._cases
+    assert all(f"CASE_{i:03d}" in mgr._cases for i in range(18, 26))
 
 
 def test_ground_truth_is_strictly_isolated_from_agent(tmp_path: Path):
@@ -169,9 +169,9 @@ def test_all_15_cases_executable_and_dashboard_tracks_history(tmp_path: Path):
         assert res["passed"] is True
 
     dash = mgr.get_dashboard()
-    assert dash["available_cases"] == 20
-    assert dash["completed_cases"] == 20
-    assert dash["total_runs"] == 20
+    assert dash["available_cases"] == 25
+    assert dash["completed_cases"] == 25
+    assert dash["total_runs"] == 25
     assert dash["pass_rate_pct"] == 100.0
     assert dash["avg_score"] >= 90.0
 
@@ -181,7 +181,7 @@ def test_fastapi_training_endpoints_e2e():
 
     r_cases = client.get("/api/training/cases")
     assert r_cases.status_code == 200
-    assert len(r_cases.json()["cases"]) == 20
+    assert len(r_cases.json()["cases"]) == 25
 
     r_start = client.post("/api/training/sessions", json={"case_id": "CASE_001"})
     assert r_start.status_code == 200
@@ -195,7 +195,7 @@ def test_fastapi_training_endpoints_e2e():
 
     r_dash = client.get("/api/training/dashboard")
     assert r_dash.status_code == 200
-    assert r_dash.json()["available_cases"] == 20
+    assert r_dash.json()["available_cases"] == 25
 
 
 def test_diesel_injector_balance_measurement_and_modes(tmp_path: Path):
@@ -219,6 +219,25 @@ def test_diesel_injector_balance_measurement_and_modes(tmp_path: Path):
     assert m20["corrections_mg_str"]["cyl_3"] >= 4.5
     assert m20["coil_resistance_ohm"]["cyl_3"] >= 100000.0
     assert m20["return_flow_ml_min"]["cyl_3"] <= 5
+
+
+def test_new_air_aftertreatment_and_timing_cases(tmp_path: Path):
+    mgr = _make_manager(tmp_path)
+
+    # CASE_021: Turbo underboost
+    s21 = mgr.start_session("CASE_021")["session_id"]
+    a21 = mgr.run_measurement(s21, "aftertreatment_and_air_test")
+    assert a21["boost_actual_bar"] < a21["boost_target_bar"] - 0.8
+
+    # CASE_023: DPF entupido
+    s23 = mgr.start_session("CASE_023")["session_id"]
+    a23 = mgr.run_measurement(s23, "aftertreatment_and_air_test")
+    assert a23["dpf_diff_pressure_mbar"] >= 150
+
+    # CASE_025: Corrente esticada (tooth_offset = 2 no osciloscópio)
+    s25 = mgr.start_session("CASE_025")["session_id"]
+    o25 = mgr.run_measurement(s25, "oscilloscope_capture")
+    assert o25["tooth_offset"] == 2
 
 
 def test_realistic_numeric_variation_accepted_while_wrong_values_penalized(tmp_path: Path):

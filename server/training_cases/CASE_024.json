@@ -1,0 +1,81 @@
+{
+  "id": "CASE_024",
+  "title": "AdBlue / SCR — Baixa eficiência NOx e contagem regressiva de bloqueio",
+  "system": "scr_adblue",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "scr_adblue_low_efficiency_countdown",
+  "vehicle_profile": {
+    "name": "Scania R450 Euro 6",
+    "vin": "YS2R4X20000000024",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Aviso no painel: 'Falha AdBlue — Arranque bloqueado em 450 km'.",
+      "Tanque de AdBlue está cheio (78%), mas eficiência de redução NOx falhou."
+    ],
+    "battery_voltage_idle": 24.4,
+    "dtcs": [
+      [
+        "P20EE",
+        47
+      ],
+      [
+        "P204F",
+        40
+      ]
+    ],
+    "pids": {
+      "010C": [
+        9,
+        96
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 24.4,
+    "air_aftertreatment": {
+      "adblue_level_pct": 78,
+      "nox_upstream_ppm": 430,
+      "nox_downstream_ppm": 410,
+      "dpf_diff_pressure_mbar": 22
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Falha de eficiência no sistema SCR/AdBlue (P20EE/P204F: NOx pré 430 ppm vs pós 410 ppm com tanque em 78%), indicando injetor de ureia cristalizado, AdBlue degradado ou sensor NOx pós-catalisador defeituoso.",
+    "keywords": [
+      "adblue",
+      "scr",
+      "nox",
+      "p20ee",
+      "cristalizado",
+      "injetor",
+      "ureia"
+    ],
+    "data_signals": [
+      "p20ee",
+      "430",
+      "410",
+      "78"
+    ],
+    "hypothesis_keywords": [
+      "adblue",
+      "scr",
+      "nox",
+      "injetor",
+      "cristalizado",
+      "bomba"
+    ],
+    "confirmation_procedure": [
+      "Executar teste de dosagem/vazão do injetor de AdBlue e refratômetro na ureia (32.5%)",
+      "Comparar sensores NOx em cut-off (0 ppm esperado) antes de trocar catalisador SCR"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "aftertreatment_and_air_test"
+  ]
+}

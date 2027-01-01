@@ -17,7 +17,7 @@
       const elPass = document.getElementById('tr-kpi-passrate');
       const elAvg = document.getElementById('tr-kpi-avg');
       const elRuns = document.getElementById('tr-kpi-runs');
-      if (elComp) elComp.textContent = `${dash.completed_cases ?? 0} / ${dash.available_cases ?? 20}`;
+      if (elComp) elComp.textContent = `${dash.completed_cases ?? 0} / ${dash.available_cases ?? 25}`;
       if (elPass) elPass.textContent = `${dash.pass_rate_pct ?? 0}%`;
       if (elAvg) elAvg.textContent = `${dash.avg_score ?? 0} / 100`;
       if (elRuns) elRuns.textContent = `${dash.total_runs ?? 0}`;

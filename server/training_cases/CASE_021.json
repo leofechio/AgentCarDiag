@@ -1,0 +1,81 @@
+{
+  "id": "CASE_021",
+  "title": "Turbo VGT / Vazamento de Admissão — Subpressão sob carga (Underboost)",
+  "system": "turbo_air",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "turbo_underboost_leak_or_vgt",
+  "vehicle_profile": {
+    "name": "VW Crafter 2.0 TDI",
+    "vin": "WV1ZZZSYZ00000021",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Perda súbita de potência em subida de rodovia ao passar de 2.500 RPM (modo de emergência).",
+      "Assobio agudo de ar durante aceleração forte."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P0299",
+        47
+      ]
+    ],
+    "pids": {
+      "010C": [
+        39,
+        16
+      ],
+      "010B": [
+        118
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "air_aftertreatment": {
+      "boost_target_bar": 2.25,
+      "boost_actual_bar": 1.18,
+      "maf_expected_mg_str": 920,
+      "maf_actual_mg_str": 1080,
+      "dpf_diff_pressure_mbar": 18
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Subpressão de turbo (Underboost P0299: real 1.18 bar vs alvo 2.25 bar) causada por vazamento de ar pressurizado em mangueira/intercooler ou atuador VGT travado.",
+    "keywords": [
+      "underboost",
+      "p0299",
+      "turbo",
+      "vazamento",
+      "intercooler",
+      "vgt",
+      "subpressao"
+    ],
+    "data_signals": [
+      "p0299",
+      "1.18",
+      "2.25",
+      "1080"
+    ],
+    "hypothesis_keywords": [
+      "vazamento",
+      "intercooler",
+      "mangueira",
+      "vgt",
+      "turbo"
+    ],
+    "confirmation_procedure": [
+      "Executar teste de fumaça/pressão no circuito de admissão e intercooler",
+      "Testar curso e vácuo/comando do atuador VGT antes de condenar o turbocompressor"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "aftertreatment_and_air_test",
+    "read_pid"
+  ]
+}

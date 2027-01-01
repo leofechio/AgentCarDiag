@@ -1,0 +1,80 @@
+{
+  "id": "CASE_023",
+  "title": "DPF Saturado — Contrapressão crítica e regeneração falhando",
+  "system": "dpf_exhaust",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "dpf_clogged_high_backpressure",
+  "vehicle_profile": {
+    "name": "Mercedes Vito 114 CDI",
+    "vin": "WDF44760310000023",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Luz do filtro de partículas (DPF) acesa e perda progressiva de potência.",
+      "Nível de óleo do motor subindo por regenerações abortadas."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P2463",
+        47
+      ],
+      [
+        "P2002",
+        47
+      ]
+    ],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "air_aftertreatment": {
+      "dpf_diff_pressure_mbar": 185,
+      "dpf_soot_g": 58,
+      "boost_target_bar": 1.6,
+      "boost_actual_bar": 1.2
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Filtro de partículas DPF severamente saturado/entupido (pressão diferencial 185 mbar em lenta e 58g de fuligem, P2463/P2002) com risco de diluição do óleo e dano ao turbo.",
+    "keywords": [
+      "dpf",
+      "saturado",
+      "entupido",
+      "contrapressao",
+      "fuligem",
+      "p2463",
+      "p2002"
+    ],
+    "data_signals": [
+      "p2463",
+      "p2002",
+      "185",
+      "58"
+    ],
+    "hypothesis_keywords": [
+      "dpf",
+      "fuligem",
+      "sensor diferencial",
+      "entupido",
+      "regeneracao"
+    ],
+    "confirmation_procedure": [
+      "Validar mangueiras e leitura em zero do sensor diferencial com motor desligado",
+      "Avaliar limpeza térmica/descarbonização externa (não forçar regeneração se fuligem > limite) e trocar óleo diluído"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "aftertreatment_and_air_test"
+  ]
+}

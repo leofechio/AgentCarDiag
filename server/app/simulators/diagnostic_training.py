@@ -104,6 +104,7 @@ class TrainingSession:
                 "continuity_check",
                 "wiggle_test",
                 "injector_balance_test",
+                "aftertreatment_and_air_test",
                 "advance_cycle",
             ],
         }
@@ -156,6 +157,7 @@ class TrainingSession:
                 "metrics_ch1": capture["metrics_ch1"],
                 "metrics_ch2": capture["metrics_ch2"],
                 "hpfp_delta_v": capture["hpfp_delta_v"],
+                "tooth_offset": capture.get("tooth_offset", 0),
                 "dropout_detected": sig == "noisy_intermittent" or bool(state.get("rpm_dropout", False)),
                 "is_simulated": True,
             }
@@ -201,6 +203,22 @@ class TrainingSession:
                 "rail_pressure_actual_bar": inj.get("rail_pressure_actual_bar", 298),
                 "rail_leakdown_drop_bar": inj.get("rail_leakdown_drop_bar", 12),
                 "coil_resistance_ohm": inj.get("coil_resistance_ohm", {"cyl_1": 0.4, "cyl_2": 0.4, "cyl_3": 0.4, "cyl_4": 0.4}),
+            }
+        elif action == "aftertreatment_and_air_test":
+            air = state.get("air_aftertreatment", {})
+            result = {
+                "ok": True,
+                "cycle": self.cycle,
+                "boost_target_bar": air.get("boost_target_bar", 2.1),
+                "boost_actual_bar": air.get("boost_actual_bar", 2.08),
+                "maf_expected_mg_str": air.get("maf_expected_mg_str", 450),
+                "maf_actual_mg_str": air.get("maf_actual_mg_str", 445),
+                "egr_command_pct": air.get("egr_command_pct", 0),
+                "dpf_diff_pressure_mbar": air.get("dpf_diff_pressure_mbar", 12),
+                "dpf_soot_g": air.get("dpf_soot_g", 14),
+                "adblue_level_pct": air.get("adblue_level_pct", 75),
+                "nox_upstream_ppm": air.get("nox_upstream_ppm", 420),
+                "nox_downstream_ppm": air.get("nox_downstream_ppm", 35),
             }
         else:
             return {"ok": False, "error": f"Ação desconhecida: {action}"}

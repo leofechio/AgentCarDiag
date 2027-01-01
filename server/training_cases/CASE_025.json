@@ -1,0 +1,75 @@
+{
+  "id": "CASE_025",
+  "title": "Sincronismo / Corrente de Distribuição Esticada (CKP vs CMP fora de fase)",
+  "system": "timing_chain",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "timing_chain_stretched_ckp_cmp_offset",
+  "vehicle_profile": {
+    "name": "Porsche Cayenne 3.6 V6",
+    "vin": "WP1ZZZ92ZFLA00025",
+    "engine": "gasolina",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Ruído metálico breve na partida a frio.",
+      "Luz de injeção acesa e marcha lenta levemente áspera.",
+      "Suspeita de corrente de distribuição esticada ou variador VVT fora de ponto."
+    ],
+    "battery_voltage_idle": 12.7,
+    "dtcs": [
+      [
+        "P0016",
+        47
+      ]
+    ],
+    "pids": {
+      "010C": [
+        13,
+        72
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.7,
+    "oscilloscope_signal": "ckp_cmp_offset"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Desfasamento mecânico de sincronismo entre virabrequim e comando (P0016, tooth_offset = 2 dentes no osciloscópio CKP/CMP) indicando corrente de distribuição esticada ou tensor/VVT defeituoso.",
+    "keywords": [
+      "sincronismo",
+      "corrente",
+      "p0016",
+      "ckp",
+      "cmp",
+      "dentes",
+      "fora de fase",
+      "distribuicao"
+    ],
+    "data_signals": [
+      "p0016",
+      "2",
+      "osciloscopio",
+      "offset"
+    ],
+    "hypothesis_keywords": [
+      "corrente",
+      "sincronismo",
+      "vvt",
+      "tensor",
+      "ckp",
+      "cmp"
+    ],
+    "confirmation_procedure": [
+      "Comparar captura simultânea CKP+CMP no osciloscópio com forma de onda conhecida boa (known-good)",
+      "Inspecionar comando elétrico do solenoide VVT e folga da corrente antes de desmontar"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "oscilloscope_capture",
+    "read_pid"
+  ]
+}

@@ -117,13 +117,15 @@ def run_solver_v3(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
         ev["vdrop_2"] = mgr.run_measurement(session_id, "voltage_drop_test")
         ev["dtcs_2"] = mgr.run_measurement(session_id, "scan_dtcs")
 
-    if sys_name in ("sensors", "can", "alternator", "injection", "abs", "ecu", "connectors", "multi_fault", "diesel_injection"):
+    if sys_name in ("sensors", "can", "alternator", "injection", "abs", "ecu", "connectors", "multi_fault", "diesel_injection", "timing_chain"):
         ev["scope"] = mgr.run_measurement(session_id, "oscilloscope_capture")
     if sys_name == "diesel_injection":
         ev["inj"] = mgr.run_measurement(session_id, "injector_balance_test")
+    if sys_name in ("turbo_air", "egr_system", "dpf_exhaust", "scr_adblue"):
+        ev["air"] = mgr.run_measurement(session_id, "aftertreatment_and_air_test")
     if sys_name in ("can", "abs", "ecu", "connectors") or "vibrac" in symptoms_txt or "esterc" in symptoms_txt:
         ev["wiggle"] = mgr.run_measurement(session_id, "wiggle_test")
-    if sys_name in ("sensors", "can", "engine"):
+    if sys_name in ("sensors", "can", "engine", "turbo_air", "timing_chain"):
         ev["pid"] = mgr.run_measurement(session_id, "read_pid", {"pid": "010B" if "map" in brief["title"].lower() else "010C"})
 
     v0 = ev["vbat_0"]["battery_voltage_v"]
@@ -181,7 +183,7 @@ def run_solver_v3(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
                 "hypotheses": ["Múltiplos injetores diesel injetando excesso de combustível (bico/agulha desgastada)"],
                 "root_cause": f"Múltiplos injetores diesel ({c_names}) injetando muito combustível em excesso (fumaça preta, {', '.join(dtcs)}).",
                 "concludes_normal": False,
-                "confirmation_procedure": ["Testar todos os injetores em bancada de vazão", "Trocar óleo contaminado por diesel e conferir códigos IMA"],
+                "confirmation_procedure": ["Confirmar e testar todos os injetores em bancada de vazão antes de substituir", "Verificar óleo contaminado por diesel e conferir códigos IMA"],
             }
         else:
             cyl_name = (high_ret[0] if high_ret else (over_cyls[0] if over_cyls else "cyl_2")).replace("cyl_", "cilindro ")
@@ -192,6 +194,51 @@ def run_solver_v3(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
                 "concludes_normal": False,
                 "confirmation_procedure": ["Confirmar teste físico de provetas de retorno nos 4 cilindros", "Verificar diluição do óleo e testar o injetor em bancada Common Rail antes da troca"],
             }
+    elif sys_name == "turbo_air":
+        air = ev.get("air", {})
+        sub = {
+            "data_interpretation": f"DTC {dtcs}, boost real {air.get('boost_actual_bar')} bar vs alvo {air.get('boost_target_bar')} bar, MAF {air.get('maf_actual_mg_str')} mg/str (subpressão/underboost sob carga).",
+            "hypotheses": ["Vazamento de ar em mangueira/intercooler", "Atuador VGT ou turbo travado causando underboost"],
+            "root_cause": f"Subpressão de turbo (Underboost {', '.join(dtcs)}: {air.get('boost_actual_bar')} vs {air.get('boost_target_bar')} bar) por vazamento no intercooler/mangueira ou atuador VGT travado.",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Executar teste de fumaça/pressão na admissão e intercooler", "Confirmar curso do atuador VGT antes de substituir o turbo"],
+        }
+    elif sys_name == "egr_system":
+        air = ev.get("air", {})
+        sub = {
+            "data_interpretation": f"DTCs {dtcs}, comando EGR em {air.get('egr_command_pct')}% mas MAF caiu para {air.get('maf_actual_mg_str')} mg/str vs esperado {air.get('maf_expected_mg_str')} mg/str.",
+            "hypotheses": ["Válvula EGR travada aberta mecanicamente por carbonização derrubando o MAF"],
+            "root_cause": f"Válvula EGR travada aberta por carbonização ({', '.join(dtcs)}), derrubando o MAF em marcha lenta.",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Executar teste de atuação da EGR monitorando MAF", "Verificar carbonização mecânica antes de substituir a válvula"],
+        }
+    elif sys_name == "dpf_exhaust":
+        air = ev.get("air", {})
+        sub = {
+            "data_interpretation": f"DTCs {dtcs}, pressão diferencial do DPF em {air.get('dpf_diff_pressure_mbar')} mbar com {air.get('dpf_soot_g')}g de fuligem acumulada.",
+            "hypotheses": ["Filtro DPF severamente entupido/saturado de fuligem", "Verificar sensor diferencial e regeneração"],
+            "root_cause": f"DPF saturado/entupido com alta contrapressão ({air.get('dpf_diff_pressure_mbar')} mbar, {air.get('dpf_soot_g')}g fuligem, {', '.join(dtcs)}).",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Verificar mangueiras e leitura em zero do sensor diferencial", "Confirmar limpeza externa do DPF e trocar óleo diluído antes de forçar regeneração"],
+        }
+    elif sys_name == "scr_adblue":
+        air = ev.get("air", {})
+        sub = {
+            "data_interpretation": f"DTCs {dtcs}, tanque AdBlue em {air.get('adblue_level_pct')}%, NOx pré {air.get('nox_upstream_ppm')} ppm vs pós {air.get('nox_downstream_ppm')} ppm (sem redução SCR).",
+            "hypotheses": ["Injetor de AdBlue/ureia cristalizado ou obstruído", "Qualidade da ureia degradada ou sensor NOx pós-catalisador defeituoso"],
+            "root_cause": f"Baixa eficiência no sistema AdBlue/SCR ({', '.join(dtcs)}) por injetor de ureia cristalizado, AdBlue degradado ou sensor NOx.",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Executar teste de vazão/dosagem do injetor de AdBlue e testar ureia", "Confirmar leitura dos sensores NOx em cut-off antes de substituir o catalisador SCR"],
+        }
+    elif sys_name == "timing_chain":
+        offset = scope.get("tooth_offset", 0)
+        sub = {
+            "data_interpretation": f"DTC {dtcs} com desfasamento de {offset} dentes (offset) entre CKP e CMP confirmado no osciloscópio.",
+            "hypotheses": ["Corrente de distribuição esticada ou tensor hidráulico gasto", "Variador VVT fora de sincronismo"],
+            "root_cause": f"Falha de sincronismo mecânico ({', '.join(dtcs)}: {offset} dentes fora de fase entre CKP e CMP) indicando corrente de distribuição esticada ou VVT.",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Comparar captura CKP+CMP no osciloscópio com referência known-good", "Verificar solenoide VVT e folga da corrente antes de desmontar"],
+        }
     elif sys_name == "multi_fault" or (vdrop["ground_resistance_ohm"] >= 0.5 and ("P0335" in dtcs or has_scope_dropout)):
         sub = {
             "data_interpretation": f"Falha dupla após aquecimento/carga: DTCs {dtcs}, queda de tensão sob carga ({vdrop['voltage_drop_under_load_v']}V), resistência de aterramento {vdrop['ground_resistance_ohm']} Ohms e dropout do sinal CKP no osciloscópio.",
