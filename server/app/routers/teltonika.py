@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.core.fleet_degradation_engine import fleet_degradation_engine
 from app.core.teltonika_fmc650 import (
     evaluate_truck_telemetry,
     get_fmc650_reference,
@@ -37,6 +38,31 @@ class FMC650PreWorkshopRequest(BaseModel):
     io_elements: Optional[Dict[str, Any]] = None
     raw_hex: Optional[str] = None
     truck_info: Optional[Dict[str, Any]] = None
+
+
+class FMC650TrendSampleRequest(BaseModel):
+    truck_id: str = Field(..., min_length=3, max_length=64)
+    coolant_temp_c: Optional[float] = None
+    dpf_soot_pct: Optional[float] = None
+    dpf_diff_pressure_kpa: Optional[float] = None
+    battery_voltage_v: Optional[float] = None
+    injector_max_corr_mg: Optional[float] = None
+    truck_info: Optional[Dict[str, Any]] = None
+
+
+@router.get("/savings-dashboard")
+def fmc650_savings_dashboard() -> Dict[str, Any]:
+    """Painel Sprint 2: Degradação Silenciosa & Dinheiro Salvo em Quebras Evitadas (€)."""
+    return fleet_degradation_engine.get_savings_dashboard()
+
+
+@router.post("/trend-sample")
+def fmc650_trend_sample(req: FMC650TrendSampleRequest) -> Dict[str, Any]:
+    """Registra amostra de tendência de um caminhão e detecta degradação silenciosa."""
+    sample = req.model_dump(exclude={"truck_id", "truck_info"}, exclude_none=True)
+    if not sample:
+        raise HTTPException(status_code=400, detail="Informe ao menos uma métrica de telemetria.")
+    return fleet_degradation_engine.record_sample(req.truck_id, sample, truck_info=req.truck_info)
 
 
 @router.get("/reference")

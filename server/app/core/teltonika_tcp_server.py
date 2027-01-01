@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Deque, Dict, List, Optional
 
 from app import database as db
+from app.core.fleet_degradation_engine import fleet_degradation_engine
 from app.core.teltonika_fmc650 import evaluate_truck_telemetry, parse_codec8e_packet
 
 logger = logging.getLogger("cardiag.teltonika.tcp")
@@ -224,8 +225,28 @@ class TeltonikaTCPServer:
                 "gps": rec.get("gps"),
             }
 
+            # Alimenta motor de degradação silenciosa (Sprint 2)
+            io_map = rec.get("io") or {}
+            trend_sample: Dict[str, Any] = {}
+            if diag.get("coolant_temp_c") is not None:
+                trend_sample["coolant_temp_c"] = diag["coolant_temp_c"]
+            if 66 in io_map:
+                try:
+                    v_raw = float(io_map[66])
+                    trend_sample["battery_voltage_v"] = round(v_raw / 1000.0, 2) if v_raw > 100 else v_raw
+                except (ValueError, TypeError):
+                    pass
+            if trend_sample:
+                fleet_degradation_engine.record_sample(imei, trend_sample, truck_info=info)
+
             if diag["severity"] in ("CRITICO_PARADA", "PREVENTIVA"):
                 self.total_incidents += 1
+                if diag["severity"] == "CRITICO_PARADA":
+                    fleet_degradation_engine.record_critical_prevention(
+                        truck_id=imei,
+                        plate=str(info.get("plate") or imei),
+                        detail=", ".join(a.get("code", "") for a in diag["alerts"][:3]),
+                    )
                 report_meta: Optional[Dict[str, Any]] = None
                 try:
                     report_meta = await generate_pre_workshop_report(

@@ -13,14 +13,16 @@
 
   async function loadTrainingDashboard() {
     try {
-      const [dashRes, casesRes, replayRes] = await Promise.all([
+      const [dashRes, casesRes, replayRes, savingsRes] = await Promise.all([
         fetch('/api/training/dashboard'),
         fetch('/api/training/cases'),
         fetch('/api/training/replay/summary'),
+        fetch('/api/fleet/teltonika/fmc650/savings-dashboard'),
       ]);
       const dash = await dashRes.json();
       const casesData = await casesRes.json();
       const replayData = await replayRes.json();
+      const savingsData = savingsRes.ok ? await savingsRes.json() : null;
 
       const elComp = document.getElementById('tr-kpi-completed');
       const elPass = document.getElementById('tr-kpi-passrate');
@@ -35,6 +37,7 @@
       renderRecurringErrors(dash.recurring_errors || {});
       renderCasesTable(casesData.cases || []);
       renderReplayPanels(replayData || {});
+      if (savingsData) renderFmc650SavingsPanel(savingsData);
     } catch (err) {
       console.error('[TrainingUI] Erro ao carregar dashboard:', err);
     }
@@ -191,6 +194,30 @@
         </div>`;
       }).join('') : '<div style="color:var(--text-muted);">Nenhum flight log encontrado.</div>';
     }
+  }
+
+  function renderFmc650SavingsPanel(data) {
+    const badge = document.getElementById('tr-fmc650-eur-badge');
+    const panel = document.getElementById('tr-fmc650-savings-panel');
+    if (badge) {
+      const eur = Number(data.estimated_savings_eur || 0).toLocaleString('pt-BR');
+      badge.textContent = `${eur} € salvos (${data.prevented_breakdowns_count || 0} quebras evitadas)`;
+    }
+    if (!panel) return;
+    const warnings = data.active_warnings || [];
+    if (!warnings.length) {
+      panel.innerHTML = `<div style="color:var(--text-muted);">Caminhões monitorados: <strong>${esc(data.total_trucks_monitored || 0)}</strong> • Nenhuma degradação silenciosa ativa no momento.</div>`;
+      return;
+    }
+    panel.innerHTML = warnings.map(w => `
+      <div style="background:#0f172a; border:1px solid rgba(245,158,11,0.4); border-radius:8px; padding:10px;">
+        <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:4px;">
+          <strong style="color:#fcd34d;">⚠️ ${esc(w.plate)} — ${esc(w.title)}</strong>
+          <span style="color:#10b981; font-weight:700;">+${esc(w.estimated_savings_eur)} € salvos</span>
+        </div>
+        <div style="color:#cbd5e1; font-size:11px; margin-bottom:4px;">${esc(w.evidence)} • <em>${esc(w.lead_time)}</em></div>
+        <div style="color:#93c5fd; font-size:11px;">Ação preventiva: ${esc(w.action)}</div>
+      </div>`).join('');
   }
 
   window.loadTrainingDashboard = loadTrainingDashboard;
