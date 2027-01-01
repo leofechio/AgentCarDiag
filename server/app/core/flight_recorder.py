@@ -280,8 +280,8 @@ class AdaptiveFlightRecorder:
         )
         buf.append(sample)
 
-        # Durable append to session .jsonl for crash recovery
-        jsonl_file = self.storage_dir / f"flight_{session_id}.jsonl"
+        # Durable append to session .jsonl for crash recovery (Path Traversal safe)
+        jsonl_file = self._safe_session_jsonl(session_id)
         try:
             with open(jsonl_file, "a", encoding="utf-8") as f:
                 f.write(json.dumps(sample.to_dict(), ensure_ascii=False) + "\n")
@@ -363,9 +363,19 @@ class AdaptiveFlightRecorder:
         self._markers.setdefault(session_id, []).append(marker)
         return marker.to_dict()
 
+    def _safe_session_jsonl(self, session_id: str) -> Path:
+        import re
+        safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", str(session_id or "default")).strip("._") or "default"
+        if ".." in safe_id or "/" in safe_id or "\\" in safe_id:
+            safe_id = safe_id.replace("..", "_").replace("/", "_").replace("\\", "_")
+        candidate = (self.storage_dir / f"flight_{safe_id}.jsonl").resolve()
+        if candidate.parent != self.storage_dir.resolve():
+            raise ValueError("session_id inválido (Path Traversal bloqueado).")
+        return candidate
+
     async def recover_session(self, session_id: str) -> Dict[str, Any]:
         """Recovers raw samples and markers from durable .jsonl file after interruption or restart."""
-        jsonl_file = self.storage_dir / f"flight_{session_id}.jsonl"
+        jsonl_file = self._safe_session_jsonl(session_id)
         if not jsonl_file.exists():
             return {"session_id": session_id, "recovered": False, "samples_recovered": 0}
 

@@ -8,10 +8,15 @@ import logging
 from datetime import datetime, timezone
 
 from app.database import get_db
+from app.dependencies import verify_admin_only
 
 logger = logging.getLogger("cardiag.devices.router")
 
-router = APIRouter(prefix="/api/workshops", tags=["Workshops & Hardware Devices"])
+router = APIRouter(
+    prefix="/api/workshops",
+    tags=["Workshops & Hardware Devices"],
+    dependencies=[Depends(verify_admin_only)],
+)
 
 # ─── Schemas ──────────────────────────────────────────────────────────────────
 

@@ -8,6 +8,7 @@ gabarito estritamente isolado até o momento da avaliação.
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -37,6 +38,7 @@ class TrainingSession:
         self._case = case  # PRIVADO: nunca expor expected_diagnosis/fault_conditions ao agente
         self.cycle = 0
         self.submitted = False
+        self._submit_lock = threading.Lock()
         self.evidence_log: List[Dict[str, Any]] = []
         self.adapter = self._build_simulator(case)
 
@@ -283,7 +285,10 @@ class DiagnosticTrainingManager:
         agent_version: str = "agent_v1",
     ) -> Dict[str, Any]:
         session = self._get_session(session_id)
-        session.submitted = True
+        with session._submit_lock:
+            if session.submitted:
+                raise ValueError(f"Sessão '{session_id}' já foi submetida. Inicie uma nova sessão para tentar novamente.")
+            session.submitted = True
         return self.evaluator.evaluate(
             case=session._case,
             submission=submission,

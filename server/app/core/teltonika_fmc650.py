@@ -64,7 +64,20 @@ FMS_BLOCK1_LAMPS = {
     6: "engine_coolant_level",
 }
 
-# Catálogo SAE J1939 SPN críticos para prevenção de quebra de motor em caminhões europeus
+FMS_BLOCK2_LAMPS = {
+    0: "fuel_level_low",
+    1: "air_filter_clogged",
+    2: "brake_pad_wear",
+    3: "cab_tilt_warning",
+    4: "suspension_fault",
+}
+
+FMS_BLOCK3_LAMPS = {
+    0: "tire_pressure_tpms",
+    1: "tachograph_fault",
+    2: "trailer_abs_warning",
+    3: "lane_departure_adas",
+}
 J1939_SPN_CATALOG: Dict[int, Dict[str, Any]] = {
     100: {
         "name": "Pressão de Óleo do Motor (Engine Oil Pressure)",
@@ -191,8 +204,9 @@ def decode_dm_list(raw_value: Any) -> List[Dict[str, Any]]:
 
 
 def decode_telltale_block(block_value: int, block_index: int) -> List[Dict[str, Any]]:
-    """Decodifica bloco FMS Telltale (3 bits por lâmpada: 0=OFF, 1=RED, 2=YELLOW, 3=INFO, 7=N/A)."""
-    lamp_map = FMS_BLOCK0_LAMPS if block_index == 0 else (FMS_BLOCK1_LAMPS if block_index == 1 else {})
+    """Decodifica blocos FMS Telltale 0..3 (3 bits por lâmpada: 0=OFF, 1=RED, 2=YELLOW, 3=INFO, 7=N/A)."""
+    lamp_maps = {0: FMS_BLOCK0_LAMPS, 1: FMS_BLOCK1_LAMPS, 2: FMS_BLOCK2_LAMPS, 3: FMS_BLOCK3_LAMPS}
+    lamp_map = lamp_maps.get(block_index, {})
     active: List[Dict[str, Any]] = []
     for idx, lamp_name in lamp_map.items():
         state_code = (int(block_value) >> (idx * 3)) & 0x07
@@ -207,56 +221,67 @@ def decode_telltale_block(block_value: int, block_index: int) -> List[Dict[str, 
     return active
 
 
+def _unpack_checked(buf: bytes, pos: int, fmt: str) -> Tuple[Tuple[Any, ...], int]:
+    size = struct.calcsize(fmt)
+    if pos + size > len(buf):
+        raise ValueError(f"Pacote Codec 8E truncado no offset {pos} (esperados {size} bytes).")
+    return struct.unpack(fmt, buf[pos : pos + size]), pos + size
+
+
 def parse_codec8e_packet(raw_hex: str) -> Dict[str, Any]:
     """
-    Parser binário Teltonika Codec 8 Extended (Codec ID = 0x8E).
-    Extrai o 1º registro AVL com coordenadas GPS e todos os elementos IO de 2 bytes (AVL IDs > 255).
+    Parser binário Teltonika Codec 8 Extended (Codec ID = 0x8E) com validação estrita de limites.
+    Extrai os registros AVL com coordenadas GPS e elementos IO de 2 bytes (AVL IDs > 255).
     """
-    clean = raw_hex.strip().replace(" ", "")
-    buf = bytes.fromhex(clean)
+    clean = (raw_hex or "").strip().replace(" ", "")
+    try:
+        buf = bytes.fromhex(clean)
+    except ValueError as exc:
+        raise ValueError("Hexadecimal inválido no pacote Codec 8E.") from exc
+
     if len(buf) < 40:
         raise ValueError("Pacote Codec 8E muito curto.")
     if buf[0:4] != b"\x00\x00\x00\x00":
         raise ValueError("Preâmbulo Teltonika inválido (esperado 00 00 00 00).")
 
-    data_len = struct.unpack(">I", buf[4:8])[0]
+    (data_len,), _ = _unpack_checked(buf, 4, ">I")
+    if data_len <= 0 or 8 + data_len + 4 > len(buf):
+        raise ValueError(f"Tamanho declarado ({data_len}) incompatível com buffer ({len(buf)} bytes).")
+
     codec_id = buf[8]
     if codec_id != 0x8E:
         raise ValueError(f"Codec ID inválido: 0x{codec_id:02X} (esperado 0x8E / Codec 8 Extended).")
 
     num_records = buf[9]
+    if num_records <= 0 or num_records > 100:
+        raise ValueError(f"Número de registros inválido: {num_records}.")
+
     pos = 10
     records: List[Dict[str, Any]] = []
 
     for _ in range(num_records):
-        timestamp_ms = struct.unpack(">Q", buf[pos : pos + 8])[0]
-        pos += 8
-        priority = buf[pos]
-        pos += 1
-        lon_raw, lat_raw, alt, angle, sats, speed = struct.unpack(">iiHHBH", buf[pos : pos + 15])
-        pos += 15
-        event_io_id, total_io = struct.unpack(">HH", buf[pos : pos + 4])
-        pos += 4
+        (timestamp_ms,), pos = _unpack_checked(buf, pos, ">Q")
+        (priority,), pos = _unpack_checked(buf, pos, ">B")
+        (lon_raw, lat_raw, alt, angle, sats, speed), pos = _unpack_checked(buf, pos, ">iiHHBH")
+        (event_io_id, total_io), pos = _unpack_checked(buf, pos, ">HH")
 
         io_elements: Dict[int, Any] = {}
-        # Grupos fixos de 1, 2, 4, 8 bytes (AVL ID = 2 bytes em Codec 8E)
         for byte_size, fmt in ((1, ">B"), (2, ">H"), (4, ">I"), (8, ">Q")):
-            count = struct.unpack(">H", buf[pos : pos + 2])[0]
-            pos += 2
+            (count,), pos = _unpack_checked(buf, pos, ">H")
+            if count > 512:
+                raise ValueError(f"Contagem de elementos IO suspeita ({count}).")
             for _ in range(count):
-                avl_id = struct.unpack(">H", buf[pos : pos + 2])[0]
-                pos += 2
-                val = struct.unpack(fmt, buf[pos : pos + byte_size])[0]
-                pos += byte_size
+                (avl_id,), pos = _unpack_checked(buf, pos, ">H")
+                (val,), pos = _unpack_checked(buf, pos, fmt)
                 io_elements[avl_id] = val
 
-        # Grupo NX (tamanho variável — usado por DTC DM1 List 10494 e DM2 List 10496)
-        nx_count = struct.unpack(">H", buf[pos : pos + 2])[0]
-        pos += 2
+        (nx_count,), pos = _unpack_checked(buf, pos, ">H")
+        if nx_count > 128:
+            raise ValueError(f"Contagem de elementos NX suspeita ({nx_count}).")
         for _ in range(nx_count):
-            avl_id = struct.unpack(">H", buf[pos : pos + 2])[0]
-            val_len = struct.unpack(">H", buf[pos + 2 : pos + 4])[0]
-            pos += 4
+            (avl_id, val_len), pos = _unpack_checked(buf, pos, ">HH")
+            if pos + val_len > len(buf):
+                raise ValueError(f"Elemento NX (AVL {avl_id}) truncado (val_len={val_len}).")
             raw_bytes = buf[pos : pos + val_len]
             pos += val_len
             try:

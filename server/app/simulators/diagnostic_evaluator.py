@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import re
 import unicodedata
 from datetime import datetime, timezone
@@ -257,16 +258,19 @@ class DiagnosticEvaluator:
         self._append_history(result)
         return result
 
+    _HISTORY_LOCK = threading.Lock()
+
     def _append_history(self, record: Dict[str, Any]) -> None:
-        self.history_path.parent.mkdir(parents=True, exist_ok=True)
-        history = self.load_history()
-        history.append(record)
-        if len(history) > 500:
-            history = history[-500:]
-        tmp = self.history_path.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(history, f, indent=2, ensure_ascii=False)
-        os.replace(tmp, self.history_path)
+        with self._HISTORY_LOCK:
+            self.history_path.parent.mkdir(parents=True, exist_ok=True)
+            history = self.load_history()
+            history.append(record)
+            if len(history) > 500:
+                history = history[-500:]
+            tmp = self.history_path.with_suffix(".tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(history, f, indent=2, ensure_ascii=False)
+            os.replace(tmp, self.history_path)
 
     def load_history(self) -> List[Dict[str, Any]]:
         if not self.history_path.exists():

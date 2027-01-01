@@ -34,15 +34,18 @@ def fmc650_reference() -> Dict[str, Any]:
 
 @router.post("/ingest-io")
 def fmc650_ingest_io(req: FMC650IngestIORequest) -> Dict[str, Any]:
-    return evaluate_truck_telemetry(req.io_elements, truck_info=req.truck_info)
+    try:
+        return evaluate_truck_telemetry(req.io_elements, truck_info=req.truck_info)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=f"Valor AVL IO inválido: {exc}") from exc
 
 
 @router.post("/parse-codec8e")
 def fmc650_parse_codec8e(req: FMC650Codec8ERequest) -> Dict[str, Any]:
     try:
         parsed = parse_codec8e_packet(req.raw_hex)
-    except ValueError as exc:
+        first_io = parsed["records"][0]["io"] if parsed["records"] else {}
+        diagnosis = evaluate_truck_telemetry(first_io, truck_info=req.truck_info)
+    except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    first_io = parsed["records"][0]["io"] if parsed["records"] else {}
-    diagnosis = evaluate_truck_telemetry(first_io, truck_info=req.truck_info)
     return {"packet": parsed, "diagnosis": diagnosis}

@@ -64,6 +64,8 @@ def submit_training_diagnosis(session_id: str, req: SubmitDiagnosisRequest) -> D
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/dashboard")
