@@ -102,12 +102,19 @@ _PUBLIC_API_WRITE_PATHS = {
 }
 
 
-def _is_trusted_local_ip(ip_str: str) -> bool:
+_WORKSHOP_LAN = ipaddress.ip_network("192.168.0.0/16")
+
+
+def _is_trusted_local_ip(ip_str: str, request: Request) -> bool:
+    # Qualquer requisição vinda via Cloudflare Tunnel (CF-Connecting-IP) é SEMPRE externa
+    if request.headers.get("CF-Connecting-IP"):
+        return False
     if ip_str in ("127.0.0.1", "::1", "testclient", "localhost"):
         return True
     try:
         ip_obj = ipaddress.ip_address(ip_str)
-        return ip_obj.is_loopback or ip_obj.is_private
+        # Apenas loopback ou LAN física da oficina (192.168.x.x); NUNCA Docker bridge 172.16.0.0/12
+        return ip_obj.is_loopback or (ip_obj in _WORKSHOP_LAN)
     except ValueError:
         return False
 
@@ -126,7 +133,7 @@ async def api_write_auth_guard(request: Request, call_next):
         and path not in _PUBLIC_API_WRITE_PATHS
     ):
         client_ip = get_client_ip(request)
-        if not _is_trusted_local_ip(client_ip):
+        if not _is_trusted_local_ip(client_ip, request):
             token = request.cookies.get(SESSION_COOKIE_NAME, "")
             auth_header = request.headers.get("Authorization", "")
             if not token and auth_header.startswith("Bearer "):
