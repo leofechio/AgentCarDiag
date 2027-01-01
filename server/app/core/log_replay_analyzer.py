@@ -14,8 +14,13 @@ from typing import Any, Dict, List, Optional
 
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-EVIDENCE_DIR = REPO_ROOT / "evidence_logs"
-FLIGHT_DIR = Path(__file__).resolve().parents[2] / "data" / "flight_logs"
+_SERVER_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+EVIDENCE_DIR = (
+    REPO_ROOT / "evidence_logs"
+    if (REPO_ROOT / "evidence_logs").exists()
+    else _SERVER_DATA_DIR / "evidence_logs"
+)
+FLIGHT_DIR = _SERVER_DATA_DIR / "flight_logs"
 
 
 def verify_launch_55aa_checksum(raw_hex: str) -> bool:

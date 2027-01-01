@@ -21,7 +21,12 @@ from app.simulators.automotive_simulator import (
 from app.simulators.diagnostic_evaluator import DiagnosticEvaluator
 
 
-DEFAULT_CASES_DIR = Path(__file__).resolve().parents[2] / "training_cases"
+_BASE_SERVER_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_CASES_DIR = (
+    _BASE_SERVER_DIR / "training_cases"
+    if (_BASE_SERVER_DIR / "training_cases").exists()
+    else _BASE_SERVER_DIR / "data" / "training_cases"
+)
 
 
 class TrainingSession:
