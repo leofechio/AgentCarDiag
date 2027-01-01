@@ -63,3 +63,53 @@ def test_google_oauth_full_flow_and_allowlist(monkeypatch):
     verified = verify_session_token(sess_cookie)
     assert verified is not None
     assert verified["username"] == "usuario1"
+
+
+def test_adversarial_external_api_write_guard_3_variants():
+    """
+    Padrão Google Mantis — testa o middleware global api_write_auth_guard com
+    3 variantes adversariais simulando atacante externo via Cloudflare Tunnel:
+      1. Sem cookie / sem header Authorization
+      2. Cookie cardiag_session forjado (assinatura HMAC inválida)
+      3. Header Authorization: Bearer inválido
+    E confirma que um usuário autenticado com sessão assinada passa normalmente.
+    """
+    from app.security.honeypot_auth import create_session_token
+
+    client = TestClient(app, client=("172.18.0.1", 54321))
+    ext_headers = {"CF-Connecting-IP": "203.0.113.99"}
+
+    targets = [
+        ("/api/training/sessions", {"case_id": "CASE_001"}),
+        ("/api/fleet/teltonika/fmc650/ingest-io", {"io_elements": {"10455": 80}}),
+    ]
+
+    for url, body in targets:
+        # Variante 1: sem credenciais
+        r1 = client.post(url, json=body, headers=ext_headers)
+        assert r1.status_code == 401, f"Variante 1 falhou em {url}: {r1.status_code}"
+
+        # Variante 2: cookie forjado
+        r2 = client.post(
+            url,
+            json=body,
+            headers={**ext_headers, "Cookie": f"{SESSION_COOKIE_NAME}=usuario1:pasta_usuario1:9999999999:deadbeef"},
+        )
+        assert r2.status_code == 401, f"Variante 2 falhou em {url}: {r2.status_code}"
+
+        # Variante 3: Bearer token falso
+        r3 = client.post(
+            url,
+            json=body,
+            headers={**ext_headers, "Authorization": "Bearer fake_forged_token_123"},
+        )
+        assert r3.status_code == 401, f"Variante 3 falhou em {url}: {r3.status_code}"
+
+    # Controle positivo: sessão assinada real é aceita
+    valid_token = create_session_token("usuario1", "pasta_usuario1")
+    r_ok = client.post(
+        "/api/training/sessions",
+        json={"case_id": "CASE_001"},
+        headers={**ext_headers, "Authorization": f"Bearer {valid_token}"},
+    )
+    assert r_ok.status_code == 200

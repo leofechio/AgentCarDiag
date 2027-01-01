@@ -3,12 +3,17 @@ main.py — Ponto de Entrada da Aplicação AgentCarDiag
 Arquitetura Modularizada (FastAPI + WebSockets + SQLite + AI)
 """
 
+import base64
+import ipaddress
 import logging
+import secrets
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.config import STATIC_DIR, SYSTEM_VERSION
+from app.config import ADMIN_PASSWORD, ADMIN_USER, STATIC_DIR, SYSTEM_VERSION
+from app.security.honeypot_auth import SESSION_COOKIE_NAME, get_client_ip, verify_session_token
 from app import database as db
 from app.websocket_manager import gateway_manager
 from app.homesim.database import init_db as init_homesim_db
@@ -87,6 +92,61 @@ app = FastAPI(
     version=SYSTEM_VERSION,
     lifespan=lifespan,
 )
+
+# ─── Middleware Global de Proteção de Rotas de Escrita (/api/*) ───────────────
+_PUBLIC_API_WRITE_PATHS = {
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/google/login",
+    "/api/auth/google/callback",
+}
+
+
+def _is_trusted_local_ip(ip_str: str) -> bool:
+    if ip_str in ("127.0.0.1", "::1", "testclient", "localhost"):
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+        return ip_obj.is_loopback or ip_obj.is_private
+    except ValueError:
+        return False
+
+
+@app.middleware("http")
+async def api_write_auth_guard(request: Request, call_next):
+    """
+    Bloqueia com HTTP 401 qualquer chamada externa (internet/Cloudflare) de escrita
+    (POST/PUT/PATCH/DELETE) em /api/* que não apresente sessão assinada válida
+    (cookie cardiag_session, Bearer token ou Basic Auth admin).
+    """
+    path = request.url.path
+    if (
+        path.startswith("/api/")
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and path not in _PUBLIC_API_WRITE_PATHS
+    ):
+        client_ip = get_client_ip(request)
+        if not _is_trusted_local_ip(client_ip):
+            token = request.cookies.get(SESSION_COOKIE_NAME, "")
+            auth_header = request.headers.get("Authorization", "")
+            if not token and auth_header.startswith("Bearer "):
+                token = auth_header[7:].strip()
+
+            authorized = bool(token and verify_session_token(token))
+            if not authorized and auth_header.startswith("Basic "):
+                try:
+                    raw = base64.b64decode(auth_header[6:].strip()).decode("utf-8")
+                    u, p = raw.split(":", 1)
+                    authorized = secrets.compare_digest(u, ADMIN_USER) and secrets.compare_digest(p, ADMIN_PASSWORD)
+                except Exception:
+                    authorized = False
+
+            if not authorized:
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Acesso externo não autorizado. Efetue login em /login."},
+                )
+    return await call_next(request)
 
 # ─── Registro dos Routers Modulares ───────────────────────────────────────────
 
