@@ -40,6 +40,7 @@ from app.routers.training import router as training_router
 from app.routers.teltonika import router as teltonika_router
 from app.core.evidence_engine import evidence_engine
 from app.core.flight_recorder import flight_recorder
+from app.core.teltonika_tcp_server import teltonika_tcp_server
 
 # ─── Configuração de Logging ──────────────────────────────────────────────────
 
@@ -61,6 +62,13 @@ async def lifespan(app: FastAPI):
     await flight_recorder.ensure_schema()
     # Inicializa banco de dados SQLite isolado do HomeSIM (/app/data/homesim.db)
     await init_homesim_db()
+    # Inicia Receptor TCP Teltonika FMC650 (Codec 8 Extended) se habilitado
+    import os as _os
+    if _os.getenv("TELTONIKA_TCP_ENABLED", "1") != "0":
+        try:
+            await teltonika_tcp_server.start()
+        except OSError as exc:
+            logger.warning(f"Teltonika TCP Server não iniciado (porta ocupada ou ambiente restrito): {exc}")
 
     logger.info("╔══════════════════════════════════════════════╗")
     logger.info("║      AgentCarDiag Server — Starting up       ║")
@@ -79,7 +87,8 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # Limpa buffer pendente de CAN frames antes de encerrar
+    # Encerra Receptor TCP Teltonika e limpa buffer pendente de CAN frames
+    await teltonika_tcp_server.stop()
     await db.flush_pending()
     logger.info("AgentCarDiag Server — Shutdown completo")
 

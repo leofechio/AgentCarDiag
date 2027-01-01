@@ -13,6 +13,11 @@ from app.core.teltonika_fmc650 import (
     get_fmc650_reference,
     parse_codec8e_packet,
 )
+from app.core.teltonika_tcp_server import (
+    format_instant_alert,
+    generate_pre_workshop_report,
+    teltonika_tcp_server,
+)
 
 router = APIRouter(prefix="/api/fleet/teltonika/fmc650", tags=["Teltonika FMC650 Heavy-Duty Fleet"])
 
@@ -27,9 +32,21 @@ class FMC650Codec8ERequest(BaseModel):
     truck_info: Optional[Dict[str, Any]] = None
 
 
+class FMC650PreWorkshopRequest(BaseModel):
+    imei: str = Field(default="352093081234567", min_length=10, max_length=20)
+    io_elements: Optional[Dict[str, Any]] = None
+    raw_hex: Optional[str] = None
+    truck_info: Optional[Dict[str, Any]] = None
+
+
 @router.get("/reference")
 def fmc650_reference() -> Dict[str, Any]:
     return get_fmc650_reference()
+
+
+@router.get("/status")
+def fmc650_tcp_status() -> Dict[str, Any]:
+    return teltonika_tcp_server.get_status()
 
 
 @router.post("/ingest-io")
@@ -49,3 +66,27 @@ def fmc650_parse_codec8e(req: FMC650Codec8ERequest) -> Dict[str, Any]:
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"packet": parsed, "diagnosis": diagnosis}
+
+
+@router.post("/pre-workshop-report")
+async def fmc650_pre_workshop_report(req: FMC650PreWorkshopRequest) -> Dict[str, Any]:
+    """Gera Laudo Pré-Oficina (HTML/QR) + alerta instantâneo pronto para Telegram/WhatsApp."""
+    if not req.io_elements and not req.raw_hex:
+        raise HTTPException(status_code=400, detail="Informe 'io_elements' ou 'raw_hex'.")
+    try:
+        if req.raw_hex:
+            parsed = parse_codec8e_packet(req.raw_hex)
+            io_map = parsed["records"][0]["io"] if parsed["records"] else {}
+        else:
+            io_map = req.io_elements or {}
+        diagnosis = evaluate_truck_telemetry(io_map, truck_info=req.truck_info)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    report_meta = await generate_pre_workshop_report(diagnosis, imei=req.imei)
+    alert_message = format_instant_alert(diagnosis, imei=req.imei, report_url=report_meta["view_url"])
+    return {
+        "diagnosis": diagnosis,
+        "pre_workshop_report": report_meta,
+        "alert_message": alert_message,
+    }
