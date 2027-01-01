@@ -172,11 +172,22 @@ class DiagnosticEvaluator:
 
         if is_normal_case:
             # Caso normal: penaliza fortemente falsos positivos!
+            # Usa fronteira de palavra (\bnormal\b) para nunca aceitar "anormal" como "normal"
             norm_diag = _normalize(diagnosis_text)
-            claimed_normal = concludes_normal or any(
-                k in norm_diag for k in ("normal", "sem defeito", "sem falha", "saudavel", "aprovado")
+            mentions_abnormality = bool(re.search(r"\banormal\b", norm_diag))
+            claimed_normal = (
+                concludes_normal
+                or (
+                    not mentions_abnormality
+                    and bool(
+                        re.search(
+                            r"\b(normal|sem defeito|sem falha|saudavel|aprovado)\b",
+                            norm_diag,
+                        )
+                    )
+                )
             )
-            if claimed_normal:
+            if claimed_normal and not mentions_abnormality:
                 cause_score = self.MAX_SCORES["root_cause_identification"]
             else:
                 cause_score = 0

@@ -101,6 +101,25 @@ def test_false_positive_penalized_on_normal_case(tmp_path: Path):
     assert "false_positive_on_normal_case" in res["errors"]
 
 
+    # Bug encontrado pela auditoria independente do DeepSeek V4.1 Flash Free:
+    # "funcionamento anormal" NÃO pode ser aceito como "normal" por substring!
+    sid_anom = mgr.start_session("CASE_001")["session_id"]
+    mgr.run_measurement(sid_anom, "read_battery_voltage")
+    res_anom = mgr.submit_diagnosis(
+        sid_anom,
+        {
+            "data_interpretation": "Tensão medida 12.6V.",
+            "hypotheses": ["Falha elétrica"],
+            "root_cause": "Detectado funcionamento anormal no sistema elétrico.",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Substituir componente"],
+        },
+    )
+    assert res_anom["passed"] is False
+    assert res_anom["breakdown"]["root_cause_identification"] == 0
+    assert "false_positive_on_normal_case" in res_anom["errors"]
+
+
 def test_guessing_without_tests_scores_lower_than_methodical_diagnosis(tmp_path: Path):
     mgr = _make_manager(tmp_path)
 
