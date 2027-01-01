@@ -1,0 +1,107 @@
+{
+  "id": "CASE_020",
+  "title": "Injetor Diesel NÃO Injetando — Cilindro Morto (Bobina/Piezo Aberta ou Travado Fechado)",
+  "system": "diesel_injection",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "diesel_injector_not_injecting",
+  "vehicle_profile": {
+    "name": "Ford Transit 2.0 EcoBlue",
+    "vin": "WF0XXXTTGX0000020",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Motor mancando fortemente em 3 cilindros e vibração severa.",
+      "Perda brusca de potência e modo de emergência ativo.",
+      "Cilindro 3 não apresenta combustão."
+    ],
+    "battery_voltage_idle": 12.5,
+    "dtcs": [
+      [
+        "P0203",
+        47
+      ],
+      [
+        "P0303",
+        47
+      ]
+    ],
+    "pids": {
+      "0123": [
+        11,
+        184
+      ],
+      "010C": [
+        11,
+        84
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.5,
+    "oscilloscope_signal": "hpfp_mosfet_open",
+    "injector_metrics": {
+      "corrections_mg_str": {
+        "cyl_1": -0.9,
+        "cyl_2": -0.8,
+        "cyl_3": 4.9,
+        "cyl_4": -0.9
+      },
+      "return_flow_ml_min": {
+        "cyl_1": 18,
+        "cyl_2": 18,
+        "cyl_3": 2,
+        "cyl_4": 18
+      },
+      "rail_pressure_target_bar": 300,
+      "rail_pressure_actual_bar": 305,
+      "rail_leakdown_drop_bar": 10,
+      "coil_resistance_ohm": {
+        "cyl_1": 0.4,
+        "cyl_2": 0.4,
+        "cyl_3": 999999.0,
+        "cyl_4": 0.4
+      }
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Injetor diesel do cilindro 3 NÃO injetando combustível (circuito aberto na bobina/piezo: resistência infinita, retorno 2 ml/min, correção no teto +4.9 mg/str, P0203/P0303).",
+    "keywords": [
+      "nao injetando",
+      "cilindro 3",
+      "injetor",
+      "circuito aberto",
+      "bobina",
+      "p0203",
+      "p0303"
+    ],
+    "data_signals": [
+      "p0203",
+      "p0303",
+      "4.9",
+      "999999",
+      "2"
+    ],
+    "hypothesis_keywords": [
+      "injetor",
+      "bobina",
+      "piezo",
+      "circuito aberto",
+      "chicote",
+      "travado fechado"
+    ],
+    "confirmation_procedure": [
+      "Medir resistência/isolamento diretamente nos pinos do injetor 3 e continuidade do chicote até a ECU",
+      "Confirmar presença de pulso de comando com osciloscópio antes de substituir o injetor"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "injector_balance_test",
+    "oscilloscope_capture",
+    "continuity_check"
+  ]
+}

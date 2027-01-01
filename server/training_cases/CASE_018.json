@@ -1,0 +1,106 @@
+{
+  "id": "CASE_018",
+  "title": "Injetor Diesel Gotejando — Retorno excessivo e queda de pressão no Rail",
+  "system": "diesel_injection",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "diesel_injector_leaking_dripping",
+  "vehicle_profile": {
+    "name": "Renault Master 2.3 dCi",
+    "vin": "VF1MA000000000018",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Fumaça branca/cinza com cheiro forte de diesel cru em marcha lenta.",
+      "Dificuldade de partida a quente e batida seca (clack) no cilindro 2.",
+      "Risco grave de lavagem de cilindro e diluição do óleo por diesel."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P0087",
+        47
+      ],
+      [
+        "P0266",
+        40
+      ]
+    ],
+    "pids": {
+      "0123": [
+        7,
+        8
+      ],
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "oscilloscope_signal": "hpfp_normal",
+    "injector_metrics": {
+      "corrections_mg_str": {
+        "cyl_1": 0.6,
+        "cyl_2": -2.9,
+        "cyl_3": 0.8,
+        "cyl_4": 0.7
+      },
+      "return_flow_ml_min": {
+        "cyl_1": 18,
+        "cyl_2": 74,
+        "cyl_3": 19,
+        "cyl_4": 20
+      },
+      "rail_pressure_target_bar": 300,
+      "rail_pressure_actual_bar": 215,
+      "rail_leakdown_drop_bar": 145,
+      "coil_resistance_ohm": {
+        "cyl_1": 0.4,
+        "cyl_2": 0.4,
+        "cyl_3": 0.4,
+        "cyl_4": 0.4
+      }
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Injetor diesel do cilindro 2 gotejando / com vazamento interno e retorno excessivo (74 ml/min), causando queda de pressão no Common Rail (P0087) e correção negativa (-2.9 mg/str).",
+    "keywords": [
+      "injetor",
+      "gotejando",
+      "cilindro 2",
+      "retorno",
+      "rail",
+      "p0087",
+      "vazamento"
+    ],
+    "data_signals": [
+      "p0087",
+      "74",
+      "-2.9",
+      "215",
+      "145",
+      "retorno"
+    ],
+    "hypothesis_keywords": [
+      "injetor",
+      "gotejando",
+      "retorno",
+      "rail",
+      "vazamento"
+    ],
+    "confirmation_procedure": [
+      "Confirmar teste físico de provetas de retorno nos 4 injetores",
+      "Verificar diluição de óleo do motor e testar injetor em bancada Common Rail antes da troca"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "injector_balance_test",
+    "oscilloscope_capture"
+  ]
+}

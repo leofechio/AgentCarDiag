@@ -1,0 +1,110 @@
+{
+  "id": "CASE_019",
+  "title": "Múltiplos Injetores Diesel Injetando Muito Combustível (Sobrealimentação)",
+  "system": "diesel_injection",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "diesel_multiple_injectors_overinjecting",
+  "vehicle_profile": {
+    "name": "Iveco Daily 3.0 HPI",
+    "vin": "ZCFC35A0000000019",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Fumaça preta densa sob aceleração e consumo muito acima do normal.",
+      "Nível do óleo subindo por contaminação de diesel e temperatura de escape elevada.",
+      "Suspeita de mais de um injetor injetando excesso de diesel."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [
+      [
+        "P0172",
+        47
+      ],
+      [
+        "P0266",
+        47
+      ],
+      [
+        "P0272",
+        47
+      ]
+    ],
+    "pids": {
+      "0123": [
+        11,
+        184
+      ],
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "oscilloscope_signal": "hpfp_normal",
+    "injector_metrics": {
+      "corrections_mg_str": {
+        "cyl_1": 1.4,
+        "cyl_2": -3.6,
+        "cyl_3": 1.3,
+        "cyl_4": -3.1
+      },
+      "return_flow_ml_min": {
+        "cyl_1": 19,
+        "cyl_2": 48,
+        "cyl_3": 20,
+        "cyl_4": 45
+      },
+      "rail_pressure_target_bar": 320,
+      "rail_pressure_actual_bar": 318,
+      "rail_leakdown_drop_bar": 40,
+      "coil_resistance_ohm": {
+        "cyl_1": 0.4,
+        "cyl_2": 0.4,
+        "cyl_3": 0.4,
+        "cyl_4": 0.4
+      }
+    }
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Múltiplos injetores diesel (cilindros 2 e 4) injetando combustível em excesso (correções extremas -3.6 e -3.1 mg/str, P0172/P0266/P0272), gerando fumaça preta e risco de dano ao DPF/pistões.",
+    "keywords": [
+      "multiplos",
+      "injetores",
+      "excesso",
+      "cilindro 2",
+      "cilindro 4",
+      "p0172",
+      "fumaca preta",
+      "injetando muito"
+    ],
+    "data_signals": [
+      "p0172",
+      "-3.6",
+      "-3.1",
+      "48",
+      "45"
+    ],
+    "hypothesis_keywords": [
+      "injetor",
+      "excesso",
+      "multiplos",
+      "bico",
+      "agulha"
+    ],
+    "confirmation_procedure": [
+      "Testar todos os injetores em bancada de vazão (plena carga e marcha lenta)",
+      "Trocar óleo contaminado por diesel e conferir códigos IMA após reparo"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "injector_balance_test",
+    "oscilloscope_capture"
+  ]
+}

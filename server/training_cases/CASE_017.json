@@ -1,0 +1,77 @@
+{
+  "id": "CASE_017",
+  "title": "Sensor MAP/Boost — Ruído severo e saturação 8-bit (255 kPa)",
+  "system": "sensors",
+  "fault_type": "permanent",
+  "progressive": false,
+  "scenario": "sensor_severe_noise_saturation",
+  "vehicle_profile": {
+    "name": "Mercedes Sprinter 314 CDI",
+    "vin": "W1V9076351P000017",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "Perda de potência intermitente em estrada.",
+      "PID OBD 010B trava em 255 kPa (saturação 8-bit) com ruído elétrico severo no sinal."
+    ],
+    "battery_voltage_idle": 12.5,
+    "dtcs": [
+      [
+        "P0238",
+        47
+      ]
+    ],
+    "pids": {
+      "010B": [
+        255
+      ],
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.5,
+    "sensor_voltage_v": 4.92,
+    "oscilloscope_signal": "noisy_intermittent"
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Sensor MAP/Boost com ruído elétrico severo e saturação em 255 kPa (sinal ~4.92V por falha de blindagem/massa ou curto parcial).",
+    "keywords": [
+      "map",
+      "boost",
+      "ruido",
+      "saturacao",
+      "255",
+      "p0238"
+    ],
+    "data_signals": [
+      "p0238",
+      "255",
+      "4.92",
+      "ruido",
+      "osciloscopio"
+    ],
+    "hypothesis_keywords": [
+      "map",
+      "ruido",
+      "saturacao",
+      "massa",
+      "chicote"
+    ],
+    "confirmation_procedure": [
+      "Validar leitura via DID proprietário UDS além do PID 010B 8-bit",
+      "Inspecionar massa e ruído no osciloscópio antes de substituir o sensor"
+    ]
+  },
+  "expected_tests": [
+    "scan_dtcs",
+    "read_pid",
+    "oscilloscope_capture",
+    "continuity_check"
+  ]
+}

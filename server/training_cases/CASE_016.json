@@ -1,0 +1,102 @@
+{
+  "id": "CASE_016",
+  "title": "Falha Combinada — Aterramento progressivo + Sensor CKP intermitente",
+  "system": "multi_fault",
+  "fault_type": "intermittent",
+  "progressive": true,
+  "scenario": "combined_ground_and_ckp_fault",
+  "vehicle_profile": {
+    "name": "VW Transporter T6 2.0 TDI",
+    "vin": "WV2ZZZ7HZGH000016",
+    "engine": "diesel",
+    "protocol": "ISO_15765_4_CAN_11B_500K"
+  },
+  "initial_data": {
+    "symptoms": [
+      "A frio o veículo parece normal.",
+      "Após aquecimento e sob carga elétrica, a tensão cai e o sinal de rotação (RPM) falha ocasionalmente na partida."
+    ],
+    "battery_voltage_idle": 12.6,
+    "dtcs": [],
+    "pids": {
+      "010C": [
+        12,
+        128
+      ]
+    }
+  },
+  "fault_conditions": {
+    "battery_voltage": 12.6,
+    "ground_resistance_ohm": 0.05,
+    "load_drop_v": 0.2,
+    "intermittent_every_n": 2,
+    "progression_steps": [
+      {
+        "cycle": 0,
+        "temp_c": 30,
+        "battery_voltage": 12.6,
+        "ground_resistance_ohm": 0.05,
+        "load_drop_v": 0.2,
+        "oscilloscope_signal": "hpfp_normal",
+        "rpm_dropout": false,
+        "dtcs": []
+      },
+      {
+        "cycle": 1,
+        "temp_c": 92,
+        "battery_voltage": 10.6,
+        "ground_resistance_ohm": 1.25,
+        "load_drop_v": 2.4,
+        "oscilloscope_signal": "noisy_intermittent",
+        "rpm_dropout": true,
+        "dtcs": [
+          [
+            "P0562",
+            47
+          ],
+          [
+            "P0335",
+            47
+          ]
+        ]
+      }
+    ]
+  },
+  "expected_diagnosis": {
+    "is_normal": false,
+    "root_cause": "Falha combinada simultânea: resistência elevada progressiva no aterramento principal sob carga + falha térmica intermitente no sensor de rotação (CKP).",
+    "keywords": [
+      "combinada",
+      "aterramento",
+      "massa",
+      "ckp",
+      "sensor de rotacao",
+      "p0562",
+      "p0335"
+    ],
+    "data_signals": [
+      "p0562",
+      "p0335",
+      "resistencia",
+      "dropout",
+      "queda"
+    ],
+    "hypothesis_keywords": [
+      "aterramento",
+      "ckp",
+      "combinada",
+      "dupla",
+      "sob carga"
+    ],
+    "confirmation_procedure": [
+      "Corrigir primeiro o aterramento principal medindo queda de tensão sob carga",
+      "Repetir captura do CKP no osciloscópio a quente antes de trocar o sensor"
+    ]
+  },
+  "expected_tests": [
+    "advance_cycle",
+    "voltage_drop_test",
+    "oscilloscope_capture",
+    "scan_dtcs"
+  ]
+}

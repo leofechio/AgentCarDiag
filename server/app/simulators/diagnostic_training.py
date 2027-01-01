@@ -103,6 +103,7 @@ class TrainingSession:
                 "voltage_drop_test",
                 "continuity_check",
                 "wiggle_test",
+                "injector_balance_test",
                 "advance_cycle",
             ],
         }
@@ -188,6 +189,18 @@ class TrainingSession:
                     if intermittent
                     else "Sinal estável durante movimentação do chicote."
                 ),
+            }
+        elif action == "injector_balance_test":
+            inj = state.get("injector_metrics", {})
+            result = {
+                "ok": True,
+                "cycle": self.cycle,
+                "corrections_mg_str": inj.get("corrections_mg_str", {"cyl_1": 0.1, "cyl_2": -0.1, "cyl_3": 0.0, "cyl_4": 0.0}),
+                "return_flow_ml_min": inj.get("return_flow_ml_min", {"cyl_1": 18, "cyl_2": 19, "cyl_3": 18, "cyl_4": 19}),
+                "rail_pressure_target_bar": inj.get("rail_pressure_target_bar", 300),
+                "rail_pressure_actual_bar": inj.get("rail_pressure_actual_bar", 298),
+                "rail_leakdown_drop_bar": inj.get("rail_leakdown_drop_bar", 12),
+                "coil_resistance_ohm": inj.get("coil_resistance_ohm", {"cyl_1": 0.4, "cyl_2": 0.4, "cyl_3": 0.4, "cyl_4": 0.4}),
             }
         else:
             return {"ok": False, "error": f"Ação desconhecida: {action}"}

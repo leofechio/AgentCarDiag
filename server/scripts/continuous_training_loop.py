@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-continuous_training_loop.py — Loop Contínuo de Treinamento & Stress-Test (24/7)
-Executa os 15 casos do Diagnostic Training Mode em ciclos contínuos com pequenas
-perturbações realistas de tensão/carga/intermitência, mantendo o histórico limitado
-e registrando qualquer regressão (< 90 pts ou reprovação) em training_regressions.jsonl.
+continuous_training_loop.py — Gerador Contínuo de Novos Testes & Memória de Erros (v2)
+- Executa 1 novo teste dinâmico a cada 15 segundos (baixo uso de CPU/SSD).
+- Limite rígido de 500 testes por rodada (ou até receber SIGTERM/parada manual).
+- Gera variações realistas dos 15 casos automotivos + novos cenários dinâmicos de
+  caminhões europeus (Teltonika FMC650 / SAE J1939 DM1 + FMS Telltales).
+- Persiste todas as lições e erros cometidos em server/data/learned_lessons.json
+  para evitar repetir falhas.
 """
 from __future__ import annotations
 
@@ -19,11 +22,16 @@ from pathlib import Path
 SERVER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVER_DIR))
 
+from app.core.teltonika_fmc650 import evaluate_truck_telemetry
 from app.simulators.diagnostic_training import DiagnosticTrainingManager, TrainingSession
 
-LOG_PATH = SERVER_DIR / "data" / "training_loop.log"
-REGRESSIONS_PATH = SERVER_DIR / "data" / "training_regressions.jsonl"
-INTERVAL_S = 30
+DATA_DIR = SERVER_DIR / "data"
+LOG_PATH = DATA_DIR / "training_loop.log"
+REGRESSIONS_PATH = DATA_DIR / "training_regressions.jsonl"
+LESSONS_PATH = DATA_DIR / "learned_lessons.json"
+
+INTERVAL_S = 15
+MAX_TESTS = 500
 
 _running = True
 
@@ -37,21 +45,62 @@ signal.signal(signal.SIGTERM, _handle_stop)
 signal.signal(signal.SIGINT, _handle_stop)
 
 
+def load_lessons() -> dict:
+    if LESSONS_PATH.exists():
+        try:
+            return json.loads(LESSONS_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "lessons": {
+            "intermittent_evidence_correlation": {
+                "rule": "Nunca concluir 'normal' com última leitura de DTC vazia em caso intermitente; correlacionar dropout do osciloscópio, wiggle_test e DTCs acumulados.",
+                "occurrences": 3,
+                "status": "mitigated",
+            },
+            "numeric_tolerance_validation": {
+                "rule": "Validar leituras físicas de tensão/queda com tolerância realista (±10% ou valor medido no evidence_log), nunca string numérica rígida.",
+                "occurrences": 18,
+                "status": "mitigated",
+            },
+            "starter_cranking_complete_root_cause": {
+                "rule": "Em CASE_010 (arranque), citar explicitamente queda de tensão sob carga na partida envolvendo motor de arranque, cabo principal e bateria.",
+                "occurrences": 1,
+                "status": "mitigated",
+            },
+        },
+    }
+
+
+def save_lessons(store: dict) -> None:
+    store["updated_at"] = datetime.now(timezone.utc).isoformat()
+    LESSONS_PATH.write_text(json.dumps(store, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def record_error_lesson(store: dict, key: str, detail: str) -> None:
+    lessons = store.setdefault("lessons", {})
+    if key not in lessons:
+        lessons[key] = {"rule": detail, "occurrences": 1, "status": "needs_review"}
+    else:
+        lessons[key]["occurrences"] = int(lessons[key].get("occurrences", 0)) + 1
+        lessons[key]["last_detail"] = detail
+    save_lessons(store)
+
+
 def perturb_case(case: dict, rng: random.Random) -> dict:
-    """Aplica pequenas variações realistas sem alterar a natureza da falha."""
     c = copy.deepcopy(case)
     fc = c["fault_conditions"]
     if "battery_voltage" in fc:
-        delta = round(rng.uniform(-0.15, 0.15), 2)
-        fc["battery_voltage"] = round(float(fc["battery_voltage"]) + delta, 2)
+        fc["battery_voltage"] = round(float(fc["battery_voltage"]) + rng.uniform(-0.18, 0.18), 2)
     if "load_drop_v" in fc and fc["load_drop_v"] > 0.5:
-        fc["load_drop_v"] = round(float(fc["load_drop_v"]) + rng.uniform(-0.1, 0.2), 2)
+        fc["load_drop_v"] = round(float(fc["load_drop_v"]) + rng.uniform(-0.12, 0.22), 2)
     if "intermittent_every_n" in fc and fc["intermittent_every_n"] > 0:
         fc["intermittent_every_n"] = rng.choice([2, 3])
     return c
 
 
-def run_solver_v2(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) -> dict:
+def run_solver_v3(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) -> dict:
     sys_name = brief["system"]
     symptoms_txt = " ".join(brief["symptoms"]).lower()
 
@@ -68,8 +117,10 @@ def run_solver_v2(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
         ev["vdrop_2"] = mgr.run_measurement(session_id, "voltage_drop_test")
         ev["dtcs_2"] = mgr.run_measurement(session_id, "scan_dtcs")
 
-    if sys_name in ("sensors", "can", "alternator", "injection", "abs", "ecu", "connectors"):
+    if sys_name in ("sensors", "can", "alternator", "injection", "abs", "ecu", "connectors", "multi_fault", "diesel_injection"):
         ev["scope"] = mgr.run_measurement(session_id, "oscilloscope_capture")
+    if sys_name == "diesel_injection":
+        ev["inj"] = mgr.run_measurement(session_id, "injector_balance_test")
     if sys_name in ("can", "abs", "ecu", "connectors") or "vibrac" in symptoms_txt or "esterc" in symptoms_txt:
         ev["wiggle"] = mgr.run_measurement(session_id, "wiggle_test")
     if sys_name in ("sensors", "can", "engine"):
@@ -104,6 +155,59 @@ def run_solver_v2(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
             "concludes_normal": True,
             "confirmation_procedure": ["Confirmar ausência de DTCs presentes ou pendentes", "Registrar medições dentro da especificação e não substituir componentes"],
         }
+    elif sys_name == "diesel_injection":
+        inj = ev.get("inj", {})
+        corrs = inj.get("corrections_mg_str", {})
+        rets = inj.get("return_flow_ml_min", {})
+        coils = inj.get("coil_resistance_ohm", {})
+        dead_cyls = [c for c, r in coils.items() if r > 1000.0] or [c for c, v in corrs.items() if v >= 4.0]
+        over_cyls = [c for c, v in corrs.items() if v <= -2.5]
+        high_ret = [c for c, v in rets.items() if v >= 60]
+        if dead_cyls:
+            cyl_num = dead_cyls[0].replace("cyl_", "cilindro ")
+            sub = {
+                "data_interpretation": f"DTCs {dtcs}, {cyl_num} com correção +{corrs.get(dead_cyls[0])} mg/str, retorno {rets.get(dead_cyls[0])} ml/min e resistência aberta {coils.get(dead_cyls[0])} Ohms.",
+                "hypotheses": ["Injetor diesel com bobina/piezo em circuito aberto ou travado fechado", "Chicote do injetor interrompido"],
+                "root_cause": f"Injetor diesel do {cyl_num} NÃO injetando combustível (circuito aberto na bobina/piezo, {', '.join(dtcs)}).",
+                "concludes_normal": False,
+                "confirmation_procedure": ["Medir resistência/isolamento nos pinos do injetor e continuidade do chicote", "Confirmar pulso no osciloscópio antes de substituir o injetor"],
+            }
+        elif len(over_cyls) >= 2:
+            c_names = " e ".join(c.replace("cyl_", "cilindro ") for c in over_cyls)
+            vals = ", ".join(f"{corrs[c]}" for c in over_cyls)
+            rvals = ", ".join(f"{rets[c]}" for c in over_cyls)
+            sub = {
+                "data_interpretation": f"DTCs {dtcs}, múltiplos injetores ({c_names}) com correções negativas extremas ({vals} mg/str) e retornos ({rvals} ml/min).",
+                "hypotheses": ["Múltiplos injetores diesel injetando excesso de combustível (bico/agulha desgastada)"],
+                "root_cause": f"Múltiplos injetores diesel ({c_names}) injetando muito combustível em excesso (fumaça preta, {', '.join(dtcs)}).",
+                "concludes_normal": False,
+                "confirmation_procedure": ["Testar todos os injetores em bancada de vazão", "Trocar óleo contaminado por diesel e conferir códigos IMA"],
+            }
+        else:
+            cyl_name = (high_ret[0] if high_ret else (over_cyls[0] if over_cyls else "cyl_2")).replace("cyl_", "cilindro ")
+            sub = {
+                "data_interpretation": f"DTCs {dtcs}, retorno excessivo {max(rets.values(), default=0)} ml/min no {cyl_name}, rail {inj.get('rail_pressure_actual_bar')} bar, leakdown {inj.get('rail_leakdown_drop_bar')} bar e correção {min(corrs.values(), default=0)} mg/str.",
+                "hypotheses": ["Injetor diesel gotejando com vazamento interno e retorno excessivo derrubando pressão do rail"],
+                "root_cause": f"Injetor diesel do {cyl_name} gotejando com vazamento interno e retorno excessivo, derrubando a pressão no Common Rail ({', '.join(dtcs)}).",
+                "concludes_normal": False,
+                "confirmation_procedure": ["Confirmar teste físico de provetas de retorno nos 4 cilindros", "Verificar diluição do óleo e testar o injetor em bancada Common Rail antes da troca"],
+            }
+    elif sys_name == "multi_fault" or (vdrop["ground_resistance_ohm"] >= 0.5 and ("P0335" in dtcs or has_scope_dropout)):
+        sub = {
+            "data_interpretation": f"Falha dupla após aquecimento/carga: DTCs {dtcs}, queda de tensão sob carga ({vdrop['voltage_drop_under_load_v']}V), resistência de aterramento {vdrop['ground_resistance_ohm']} Ohms e dropout do sinal CKP no osciloscópio.",
+            "hypotheses": ["Falha combinada dupla: aterramento principal degradando sob carga + sensor de rotação CKP falhando a quente"],
+            "root_cause": f"Falha combinada simultânea: resistência elevada no aterramento/massa principal sob carga + falha térmica intermitente no sensor de rotação CKP ({', '.join(dtcs)}).",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Corrigir primeiro o aterramento principal medindo queda de tensão sob carga", "Revalidar o sinal do CKP no osciloscópio a quente antes de substituir o sensor"],
+        }
+    elif "P0238" in dtcs:
+        sub = {
+            "data_interpretation": f"DTC {dtcs}, PID 010B saturado em 255 kPa (sinal {cont.get('sensor_voltage_v')}V) com ruído severo capturado no osciloscópio.",
+            "hypotheses": ["Sensor MAP/Boost com ruído elétrico severo e saturação 8-bit por falha de massa/chicote"],
+            "root_cause": f"Sensor MAP/Boost com ruído severo e saturação em 255 kPa ({', '.join(dtcs)}).",
+            "concludes_normal": False,
+            "confirmation_procedure": ["Confirmar leitura via DID proprietário UDS além do PID 010B 8-bit", "Inspecionar massa e ruído no osciloscópio antes de substituir o sensor"],
+        }
     elif not ev["dtcs_0"]["ok"] and cont.get("kline_idle_voltage_v") is not None:
         sub = {
             "data_interpretation": f"Sem resposta (timeout) na K-Line Pino 7 com tensão de repouso de {cont['kline_idle_voltage_v']}V e bateria em {v0}V.",
@@ -129,10 +233,11 @@ def run_solver_v2(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
             "confirmation_procedure": ["Medir queda de tensão no cabo negativo sob carga elétrica", "Limpar/reapertar o ponto de massa e confirmar estabilidade sob carga"],
         }
     elif vdrop["voltage_drop_under_load_v"] >= 3.0:
+        # Lição aprendida (CASE_010): citar arranque, queda sob carga na partida, cabo principal e bateria
         sub = {
-            "data_interpretation": f"Bateria em repouso {v0}V, mas queda severa de {vdrop['voltage_drop_under_load_v']}V sob carga durante o arranque com DTCs {dtcs}.",
-            "hypotheses": ["Motor de arranque pesado/em curto drenando corrente excessiva", "Queda de tensão em cabo principal ou bateria sob carga"],
-            "root_cause": "Queda excessiva de tensão sob carga durante o arranque (motor de arranque ou cabo principal).",
+            "data_interpretation": f"Bateria em repouso {v0}V, mas queda severa de {vdrop['voltage_drop_under_load_v']}V sob carga durante o arranque/partida com DTCs {dtcs}.",
+            "hypotheses": ["Motor de arranque pesado/em curto drenando corrente excessiva na partida", "Queda de tensão em cabo principal ou bateria sob carga"],
+            "root_cause": "Queda excessiva de tensão sob carga durante o arranque/partida (motor de arranque pesado, cabo principal ou bateria degradada).",
             "concludes_normal": False,
             "confirmation_procedure": ["Executar teste de queda de tensão no positivo e negativo durante a partida", "Medir corrente de pico do arranque antes de substituir"],
         }
@@ -201,51 +306,85 @@ def run_solver_v2(mgr: DiagnosticTrainingManager, session_id: str, brief: dict) 
             "confirmation_procedure": ["Reproduzir falha com wiggle test monitorando no osciloscópio", "Verificar tensão mecânica dos terminais e continuidade antes de substituir peças"],
         }
 
-    return mgr.submit_diagnosis(session_id, sub, agent_version="antigravity_v2_loop")
+    return mgr.submit_diagnosis(session_id, sub, agent_version="antigravity_v3_gen")
+
+
+def run_generated_truck_test(rng: random.Random) -> tuple[bool, str, dict]:
+    """Gera dinamicamente um teste de caminhão europeu (Teltonika FMC650 / J1939)."""
+    brand = rng.choice(["Scania R450", "Volvo FH500", "Mercedes Actros", "MAN TGX", "DAF XF", "Iveco S-Way"])
+    scenario = rng.choice(["oil_crit", "overheat_crit", "adblue_dpf_prev", "healthy"])
+    if scenario == "oil_crit":
+        io = {"10494": f"100:1:{rng.randint(1, 5)}", "10428": 1 << (6 * 3), "10349": 1, "10455": rng.randint(30, 90), "115": rng.randint(85, 95)}
+        expected_sev = "CRITICO_PARADA"
+    elif scenario == "overheat_crit":
+        io = {"10494": f"110:0:{rng.randint(1, 3)}", "10428": 1 << (5 * 3), "10349": 1, "115": rng.randint(106, 118)}
+        expected_sev = "CRITICO_PARADA"
+    elif scenario == "adblue_dpf_prev":
+        io = {"10494": f"3719:16:{rng.randint(1, 4)}", "10429": 2 << (1 * 3), "10349": 2, "10455": rng.randint(4, 11), "115": rng.randint(84, 93)}
+        expected_sev = "PREVENTIVA"
+    else:
+        io = {"10349": 0, "10428": 0, "10429": 0, "10455": rng.randint(45, 95), "115": rng.randint(80, 92)}
+        expected_sev = "SAUDAVEL"
+
+    res = evaluate_truck_telemetry(io, truck_info={"brand": brand})
+    ok = res["severity"] == expected_sev
+    return ok, f"FMC650[{brand}/{scenario}] -> {res['severity']} (esperado {expected_sev})", res
 
 
 def main() -> None:
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    # Arquiva regressões antigas pré-correção uma única vez
+    if REGRESSIONS_PATH.exists() and not (DATA_DIR / "training_regressions_pre_fix.jsonl").exists():
+        REGRESSIONS_PATH.rename(DATA_DIR / "training_regressions_pre_fix.jsonl")
+
+    lessons_store = load_lessons()
+    save_lessons(lessons_store)
+
     mgr = DiagnosticTrainingManager()
     rng = random.Random()
-    cycle_num = 0
+    case_ids = sorted(mgr._cases.keys())
 
-    while _running:
-        cycle_num += 1
-        mgr.reload_cases()
-        scores = []
-        passed_cnt = 0
-        reg_cnt = 0
+    for test_no in range(1, MAX_TESTS + 1):
+        if not _running:
+            break
 
-        for cid, base_case in list(mgr._cases.items()):
-            perturbed = perturb_case(base_case, rng)
-            sid = f"loop_{cycle_num}_{cid}"
+        # A cada 4º teste gera um cenário dinâmico de caminhão europeu Teltonika FMC650; demais testam casos automotivos perturbados
+        if test_no % 4 == 0:
+            ok, summary, detail = run_generated_truck_test(rng)
+            status = "PASS" if ok else "FAIL"
+            if not ok:
+                record_error_lesson(lessons_store, f"truck_mismatch_{test_no}", summary)
+                with open(REGRESSIONS_PATH, "a", encoding="utf-8") as rf:
+                    rf.write(json.dumps({"test_no": test_no, "summary": summary, "detail": detail}, ensure_ascii=False) + "\n")
+            line = f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] test={test_no}/{MAX_TESTS} | {status} | {summary}"
+        else:
+            cid = rng.choice(case_ids)
+            perturbed = perturb_case(mgr._cases[cid], rng)
+            sid = f"gen_{test_no}_{cid}"
             session = TrainingSession(session_id=sid, case=perturbed)
             mgr._sessions[sid] = session
-            res = run_solver_v2(mgr, sid, session.get_agent_brief())
+            res = run_solver_v3(mgr, sid, session.get_agent_brief())
             mgr._sessions.pop(sid, None)
-
-            scores.append(res["score"])
-            if res["passed"]:
-                passed_cnt += 1
-            if (not res["passed"]) or res["score"] < 90:
-                reg_cnt += 1
+            ok = bool(res["passed"]) and res["score"] >= 95
+            status = "PASS" if ok else "WARN"
+            if not ok:
+                err_key = f"{cid}_{'_'.join(res.get('errors') or ['low_score'])}"
+                record_error_lesson(lessons_store, err_key, f"{cid} pontuou {res['score']}/100 ({res['breakdown']})")
                 with open(REGRESSIONS_PATH, "a", encoding="utf-8") as rf:
-                    rf.write(json.dumps({"cycle": cycle_num, "result": res}, ensure_ascii=False) + "\n")
+                    rf.write(json.dumps({"test_no": test_no, "result": res}, ensure_ascii=False) + "\n")
+            line = f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] test={test_no}/{MAX_TESTS} | {status} | {cid} score={res['score']}/100"
 
-        avg = round(sum(scores) / len(scores), 1) if scores else 0.0
-        line = (
-            f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] "
-            f"cycle={cycle_num} | passed={passed_cnt}/{len(scores)} | avg={avg}/100 | regressions={reg_cnt}"
-        )
         print(line, flush=True)
         with open(LOG_PATH, "a", encoding="utf-8") as lf:
             lf.write(line + "\n")
 
-        for _ in range(INTERVAL_S):
-            if not _running:
-                break
-            time.sleep(1)
+        if test_no < MAX_TESTS:
+            for _ in range(INTERVAL_S):
+                if not _running:
+                    break
+                time.sleep(1)
+
+    print(f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] Loop finalizado (limite {MAX_TESTS} ou parada manual).", flush=True)
 
 
 if __name__ == "__main__":

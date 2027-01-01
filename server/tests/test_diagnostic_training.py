@@ -26,11 +26,12 @@ def _make_manager(tmp_path: Path) -> DiagnosticTrainingManager:
 def test_15_cases_loaded_and_categories_present(tmp_path: Path):
     mgr = _make_manager(tmp_path)
     cases = mgr.list_cases()
-    assert len(cases) == 15
+    assert len(cases) == 20
 
     fault_types = {c["fault_type"] for c in mgr._cases.values()}
     assert fault_types == {"normal", "permanent", "intermittent"}
     assert any(c.get("progressive") for c in mgr._cases.values())
+    assert "CASE_018" in mgr._cases and "CASE_019" in mgr._cases and "CASE_020" in mgr._cases
 
 
 def test_ground_truth_is_strictly_isolated_from_agent(tmp_path: Path):
@@ -168,9 +169,9 @@ def test_all_15_cases_executable_and_dashboard_tracks_history(tmp_path: Path):
         assert res["passed"] is True
 
     dash = mgr.get_dashboard()
-    assert dash["available_cases"] == 15
-    assert dash["completed_cases"] == 15
-    assert dash["total_runs"] == 15
+    assert dash["available_cases"] == 20
+    assert dash["completed_cases"] == 20
+    assert dash["total_runs"] == 20
     assert dash["pass_rate_pct"] == 100.0
     assert dash["avg_score"] >= 90.0
 
@@ -180,7 +181,7 @@ def test_fastapi_training_endpoints_e2e():
 
     r_cases = client.get("/api/training/cases")
     assert r_cases.status_code == 200
-    assert len(r_cases.json()["cases"]) == 15
+    assert len(r_cases.json()["cases"]) == 20
 
     r_start = client.post("/api/training/sessions", json={"case_id": "CASE_001"})
     assert r_start.status_code == 200
@@ -194,7 +195,30 @@ def test_fastapi_training_endpoints_e2e():
 
     r_dash = client.get("/api/training/dashboard")
     assert r_dash.status_code == 200
-    assert r_dash.json()["available_cases"] == 15
+    assert r_dash.json()["available_cases"] == 20
+
+
+def test_diesel_injector_balance_measurement_and_modes(tmp_path: Path):
+    mgr = _make_manager(tmp_path)
+
+    # CASE_018: Injetor gotejando (retorno alto 74 ml/min + queda de rail)
+    s18 = mgr.start_session("CASE_018")["session_id"]
+    m18 = mgr.run_measurement(s18, "injector_balance_test")
+    assert m18["return_flow_ml_min"]["cyl_2"] >= 70
+    assert m18["rail_leakdown_drop_bar"] >= 100
+
+    # CASE_019: Múltiplos injetores injetando muito (-3.6 e -3.1 mg/str)
+    s19 = mgr.start_session("CASE_019")["session_id"]
+    m19 = mgr.run_measurement(s19, "injector_balance_test")
+    assert m19["corrections_mg_str"]["cyl_2"] <= -3.0
+    assert m19["corrections_mg_str"]["cyl_4"] <= -3.0
+
+    # CASE_020: Injetor NÃO injetando (resistência aberta + correção +4.9 + retorno 2 ml/min)
+    s20 = mgr.start_session("CASE_020")["session_id"]
+    m20 = mgr.run_measurement(s20, "injector_balance_test")
+    assert m20["corrections_mg_str"]["cyl_3"] >= 4.5
+    assert m20["coil_resistance_ohm"]["cyl_3"] >= 100000.0
+    assert m20["return_flow_ml_min"]["cyl_3"] <= 5
 
 
 def test_realistic_numeric_variation_accepted_while_wrong_values_penalized(tmp_path: Path):
