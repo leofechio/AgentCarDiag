@@ -93,10 +93,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# ─── Middleware Global de Proteção de Rotas de Escrita (/api/*) ───────────────
-_PUBLIC_API_WRITE_PATHS = {
+# ─── Middleware Global de Proteção Externa de Rotas (/api/*) ──────────────────
+_PUBLIC_API_PATHS = {
     "/api/auth/login",
     "/api/auth/logout",
+    "/api/auth/status",
+    "/api/auth/google/config",
     "/api/auth/google/login",
     "/api/auth/google/callback",
 }
@@ -120,17 +122,17 @@ def _is_trusted_local_ip(ip_str: str, request: Request) -> bool:
 
 
 @app.middleware("http")
-async def api_write_auth_guard(request: Request, call_next):
+async def api_external_auth_guard(request: Request, call_next):
     """
-    Bloqueia com HTTP 401 qualquer chamada externa (internet/Cloudflare) de escrita
-    (POST/PUT/PATCH/DELETE) em /api/* que não apresente sessão assinada válida
+    Bloqueia com HTTP 401 qualquer chamada externa (internet/Cloudflare) em /api/*
+    (GET, POST, PUT, PATCH, DELETE) que não apresente sessão assinada válida
     (cookie cardiag_session, Bearer token ou Basic Auth admin).
     """
     path = request.url.path
     if (
         path.startswith("/api/")
-        and request.method in ("POST", "PUT", "PATCH", "DELETE")
-        and path not in _PUBLIC_API_WRITE_PATHS
+        and request.method in ("GET", "POST", "PUT", "PATCH", "DELETE")
+        and path not in _PUBLIC_API_PATHS
     ):
         client_ip = get_client_ip(request)
         if not _is_trusted_local_ip(client_ip, request):

@@ -113,3 +113,10 @@ def test_adversarial_external_api_write_guard_3_variants():
         headers={**ext_headers, "Authorization": f"Bearer {valid_token}"},
     )
     assert r_ok.status_code == 200
+
+    # Rotas GET sensíveis também bloqueadas externamente sem sessão
+    for get_url in ("/api/remote/transcript", "/api/training/dashboard", "/api/manuals"):
+        rg_deny = client.get(get_url, headers=ext_headers)
+        assert rg_deny.status_code == 401, f"GET externo vazando em {get_url}: {rg_deny.status_code}"
+        rg_ok = client.get(get_url, headers={**ext_headers, "Authorization": f"Bearer {valid_token}"})
+        assert rg_ok.status_code == 200
